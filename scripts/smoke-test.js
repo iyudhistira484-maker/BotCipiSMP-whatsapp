@@ -2584,25 +2584,143 @@ async function run() {
   assert(statusHtml.includes('<!DOCTYPE html>') && statusHtml.includes('Cipi'), 'Halaman /status wajib berupa HTML valid');
   assert(!statusHtml.includes('PANEL_PASSWORD'), 'Halaman publik tidak boleh membocorkan rahasia');
 
+
+  // 43. Gelombang 5A — Marketplace, Musim, Anti-Kasar & Absensi Event MC.
+  const marketMod = require('../lib/marketplace');
+  const seasonMod = require('../lib/season');
+  const toxicMod = require('../lib/antitoxic');
+  const attendanceMod = require('../lib/attendance');
+  const { addBalance: addCoins, getEconomy: getWallet } = require('../lib/economy');
+
+  // a) Marketplace escrow
+  const sellerJid = '628911110001@s.whatsapp.net';
+  const buyerJid = '628911110002@s.whatsapp.net';
+  ensureUser(sellerJid, 'PenjualSmoke');
+  ensureUser(buyerJid, 'PembeliSmoke');
+  addCoins(buyerJid, 6000);
+
+  const listing = marketMod.createListing({ sellerJid, itemName: 'Batang Oak x64', qty: 64, price: 1500 });
+  assert(listing.ok && listing.id > 0, 'Listing marketplace wajib berhasil dibuat');
+  assert.strictEqual(marketMod.createListing({ sellerJid, itemName: 'x', price: 10 }).reason, 'invalid_item', 'Nama item terlalu pendek wajib ditolak');
+  assert.strictEqual(marketMod.createListing({ sellerJid, itemName: 'Diamond', price: 1 }).reason, 'price_too_low', 'Harga di bawah minimum wajib ditolak');
+
+  const marketplaceOpen = marketMod.listOpenListings({ limit: 5 });
+  assert(marketplaceOpen.some((l) => l.id === listing.id && l.status === 'open'), 'Listing wajib tampil di pasar');
+  assert.strictEqual(marketMod.buyListing({ buyerJid: sellerJid, id: listing.id }).reason, 'own_listing', 'Tidak boleh membeli listing sendiri');
+
+  const balanceBefore = getWallet(buyerJid).balance;
+  const bought = marketMod.buyListing({ buyerJid, id: listing.id });
+  assert(bought.ok, 'Pembelian escrow wajib sukses');
+  assert.strictEqual(getWallet(buyerJid).balance, balanceBefore - 1500, 'Saldo pembeli wajib berkurang sesuai harga');
+  assert(getWallet(sellerJid).balance >= 1500, 'Penjual wajib menerima koin');
+  assert.strictEqual(marketMod.buyListing({ buyerJid, id: listing.id }).reason, 'not_open', 'Listing terjual tidak boleh dibeli dua kali');
+
+  const expensive = marketMod.createListing({ sellerJid, itemName: 'Elytra', price: 999999 });
+  assert.strictEqual(expensive.ok, false, 'Harga melebihi batas config wajib ditolak');
+
+  const toCancel = marketMod.createListing({ sellerJid, itemName: 'Netherite x4', price: 3200 });
+  assert(marketMod.cancelListing({ sellerJid: buyerJid, id: toCancel.id }).reason, 'not_owner', 'Hanya penjual yang boleh membatalkan');
+  assert(marketMod.cancelListing({ sellerJid, id: toCancel.id }).ok, 'Penjual wajib bisa membatalkan listing');
+  const cancelledListing = marketMod.getListing(toCancel.id);
+  assert.strictEqual(cancelledListing.status, 'cancelled', 'Status listing batal wajib tersimpan');
+
+  getDb().run('UPDATE market_listings SET expires_at = ? WHERE id = ?', [Date.now() - 1000, toCancel.id]);
+  getDb().run("UPDATE market_listings SET status = 'open', expires_at = ? WHERE id = ?", [Date.now() - 1000, toCancel.id]);
+  assert(marketMod.expireListings().expired >= 1, 'Listing lewat waktu wajib ditandai expired');
+  assert(marketMod.getMarketStats().soldAllTime >= 1, 'Statistik marketplace wajib mencatat penjualan');
+
+  // b) Musim & Hall of Fame
+  const seasonStatus = seasonMod.getSeasonStatus();
+  assert(seasonStatus.active && seasonStatus.active.daysLeft > 0, 'Musim aktif wajib tersedia otomatis');
+  seasonMod.addPoints(sellerJid, { points: 140, messages: 20, commands: 4 });
+  seasonMod.addPoints(buyerJid, { points: 90, messages: 12, commands: 2 });
+  seasonMod.addPoints('628911110003@s.whatsapp.net', { points: 30 });
+
+  const board = seasonMod.getLeaderboard(5);
+  assert.strictEqual(board[0].jid, sellerJid, 'Poin tertinggi wajib berada di peringkat 1');
+  const sellerRank = seasonMod.getRank(sellerJid);
+  assert.strictEqual(sellerRank.rank, 1, 'Peringkat member wajib akurat');
+
+  const sellerCoinsBeforeSeason = getWallet(sellerJid).balance;
+  const closedSeason = seasonMod.closeSeason({ notify: false });
+  assert(closedSeason.ok && closedSeason.top.length >= 3, 'Penutupan musim wajib mencatat peserta');
+  assert.strictEqual(closedSeason.rewards[0], config.season.rewardTop1, 'Hadiah juara 1 wajib sesuai config');
+  assert(getWallet(sellerJid).balance >= sellerCoinsBeforeSeason + config.season.rewardTop1, 'Koin hadiah musim wajib dikreditkan');
+  assert(seasonMod.hallOfFame(10).some((h) => h.jid === sellerJid && h.rank === 1), 'Hall of Fame wajib menyimpan juara');
+  assert.strictEqual(seasonMod.closeSeason({ notify: false }).ok, false, 'Musim yang sudah ditutup tidak bisa ditutup lagi');
+  const nextSeason = seasonMod.getSeasonStatus();
+  assert(nextSeason.active && nextSeason.active.name !== closedSeason.season, 'Musim baru wajib dibuat otomatis');
+
+  // c) Anti-kasar
+  const toxicGroup = '120363000000010@g.us';
+  const toxicMember = '628911110004@s.whatsapp.net';
+  ensureUser(toxicMember, 'AnggotaSmoke');
+  const seeded = toxicMod.ensureSeedWords();
+  assert(seeded.seeded >= 20 || toxicMod.listWords(50).length >= 20, 'Daftar kata kasar bawaan wajib terisi');
+
+  assert(toxicMod.isEnabledForGroup(toxicGroup), 'Filter wajib aktif bawaan di grup');
+  assert.strictEqual(toxicMod.scanMessage({ groupJid: toxicGroup, jid: toxicMember, body: 'halo kakak main yuk' }).violated, false, 'Pesan bersih tidak boleh dianggap pelanggaran');
+  const toxicScan = toxicMod.scanMessage({ groupJid: toxicGroup, jid: toxicMember, body: 'dasar anjing kamu' });
+  assert(toxicScan.violated && toxicScan.words.includes('anjing'), 'Kata kasar wajib terdeteksi');
+  assert(toxicScan.warn && toxicScan.warn.count >= 1, 'Pelanggaran wajib menjadi warn otomatis');
+  assert(toxicScan.shouldDelete, 'Pesan pelanggaran wajib ditandai untuk dihapus');
+  assert(toxicMod.findMatches('k0nt0l banget').includes('kontol'), 'Obfuscation leet wajib tetap terdeteksi');
+  assert.strictEqual(toxicMod.scanMessage({ groupJid: toxicGroup, jid: toxicMember, body: 'anjing', isAdmin: true }).violated, false, 'Admin grup wajib dikecualikan');
+  toxicMod.setFlag(toxicGroup, 'antitoxic', false);
+  assert(!toxicMod.isEnabledForGroup(toxicGroup), 'Flag grup off wajib mematikan filter');
+  assert.strictEqual(toxicMod.scanMessage({ groupJid: toxicGroup, jid: toxicMember, body: 'anjing' }).reason, 'disabled', 'Filter mati tidak boleh memproses pesan');
+  toxicMod.setFlag(toxicGroup, 'antitoxic', true);
+  assert(toxicMod.getStats().hitsTotal >= 1, 'Statistik pelanggaran wajib tercatat');
+  const customWord = toxicMod.addWord('smoketestkasar', { addedBy: sellerJid });
+  assert(customWord.ok && toxicMod.findMatches('dasar smoketestkasar').length === 1, 'Kata tambahan wajib berfungsi');
+  assert(toxicMod.removeWord('smoketestkasar').ok, 'Kata tambahan wajib bisa dihapus');
+
+  // d) Absensi event MC
+  const attendanceEvent = attendanceMod.openEvent({ title: 'Mabar Sabtu Smoke', minutes: 15, openedBy: sellerJid });
+  assert(attendanceEvent.ok && /^EV-[A-Z0-9]{6}$/.test(attendanceEvent.code), 'Kode absensi wajib berformat EV-XXXXXX');
+  assert(attendanceEvent.closesAt > Date.now(), 'Waktu tutup wajib di masa depan');
+  assert(attendanceMod.getActiveEvents().some((e) => e.code === attendanceEvent.code), 'Event wajib tampil sebagai aktif');
+
+  const checkLinked = attendanceMod.checkIn({ code: attendanceEvent.code, mcUsername: 'CelloSmoke', jid: buyerJid });
+  assert(checkLinked.ok && checkLinked.linked, 'Check-in akun tertaut wajib sukses');
+  assert(checkLinked.rewardCoins === config.attendance.rewardCoins, 'Hadiah koin check-in wajib sesuai config');
+  assert.strictEqual(attendanceMod.checkIn({ code: attendanceEvent.code, mcUsername: 'CelloSmoke', jid: buyerJid }).reason, 'already_checked_in', 'Check-in ganda wajib ditolak');
+
+  const checkUnlinked = attendanceMod.checkIn({ code: attendanceEvent.code, mcUsername: 'SteveSmoke' });
+  assert(checkUnlinked.ok && !checkUnlinked.linked, 'Pemain tanpa tautan tetap wajib tercatat hadir');
+
+  const mcCheckIn = attendanceMod.handleMinecraftMessage({ player: '.AlexBE', message: `hadir kak ${attendanceEvent.code}` });
+  assert(mcCheckIn.ok, 'Kode event di chat Minecraft wajib membuat check-in otomatis');
+  assert.strictEqual(attendanceMod.handleMinecraftMessage({ player: 'Steve', message: 'halo semua' }).reason, 'no_code', 'Chat tanpa kode tidak boleh diproses');
+
+  const attendanceSummary = attendanceMod.getEventSummary(attendanceEvent.id);
+  assert.strictEqual(attendanceSummary.participants, 3, 'Rekap peserta wajib sesuai jumlah check-in');
+  assert.strictEqual(attendanceSummary.linked, 1, 'Rekap akun tertaut wajib akurat');
+  assert(attendanceMod.getEventRecords(attendanceEvent.id).length === 3, 'Daftar peserta wajib bisa dibaca');
+  assert(attendanceMod.closeEvent({ id: attendanceEvent.id }).ok, 'Event wajib bisa ditutup');
+  assert.strictEqual(attendanceMod.checkIn({ code: attendanceEvent.code, mcUsername: 'Herobrine' }).reason, 'event_closed', 'Check-in setelah ditutup wajib ditolak');
+  assert(attendanceMod.getStats().checkins >= 3, 'Statistik absensi wajib mencatat check-in');
+
   stopKawaiiSchedulers();
   stopCommunitySchedulers();
   stopBridgeServices();
   closeDatabase();
   fs.rmSync('/tmp/cipismp-smoke', { recursive: true, force: true });
 
-  console.log('│ ✅ [31/42] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
-  console.log('│ ✅ [32/42] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
-  console.log('│ ✅ [33/42] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
-  console.log('│ ✅ [34/42] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
-  console.log('│ ✅ [35/42] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
-  console.log('│ ✅ [36/42] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
-  console.log('│ ✅ [37/42] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
-  console.log('│ ✅ [38/42] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
-  console.log('│ ✅ [39/42] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
-  console.log('│ ✅ [40/42] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
-  console.log('│ ✅ [41/42] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
-  console.log('│ ✅ [42/42] Gelombang 4 (Warn & Auto-Mute, Anti-Raid, FAQ Auto-Responder, Voucher, Referral, Statistik Command, Cloud Backup & Doctor) lulus');
-  console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 8 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
+  console.log('│ ✅ [31/43] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
+  console.log('│ ✅ [32/43] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
+  console.log('│ ✅ [33/43] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
+  console.log('│ ✅ [34/43] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
+  console.log('│ ✅ [35/43] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
+  console.log('│ ✅ [36/43] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
+  console.log('│ ✅ [37/43] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
+  console.log('│ ✅ [38/43] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
+  console.log('│ ✅ [39/43] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
+  console.log('│ ✅ [40/43] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
+  console.log('│ ✅ [41/43] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
+  console.log('│ ✅ [42/43] Gelombang 4 (Warn & Auto-Mute, Anti-Raid, FAQ Auto-Responder, Voucher, Referral, Statistik Command, Cloud Backup & Doctor) lulus');
+  console.log('│ ✅ [43/43] Gelombang 5A (Marketplace Escrow, Musim & Hall of Fame, Anti-Kasar + Warn, Absensi Event MC) lulus');
+  console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 9 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
 }
 
 run().catch((err) => {

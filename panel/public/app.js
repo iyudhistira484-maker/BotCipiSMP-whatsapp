@@ -1493,6 +1493,148 @@
     return data;
   }
 
+  // ─── Season, Marketplace, Attendance & Anti-Kasar (Gelombang 5A) ───
+  async function loadSeasonView() {
+    const data = await api('/api/season');
+    const badge = $('seasonBadge');
+    const active = data.active;
+    if (badge) {
+      badge.textContent = active ? `${String(active.name).toUpperCase()} · ${active.daysLeft}D` : 'NO SEASON';
+      badge.className = `badge ${active ? 'accent' : ''}`;
+    }
+    renderKvList('seasonStatusKv', [
+      ['Musim', active ? active.name : '-'],
+      ['Sisa waktu', active ? `${active.daysLeft} hari` : '-'],
+      ['Peserta', String(data.members || 0)],
+      ['Total poin', formatNumber(data.points || 0)],
+      ['Hall of Fame', String((data.hallOfFame || []).length)],
+    ]);
+
+    const body = $('seasonLeaderboardBody');
+    if (body) {
+      const rows = data.leaderboard || [];
+      body.innerHTML = rows.length
+        ? rows
+            .map(
+              (r, i) => `<tr>
+                <td class="mono">#${i + 1}</td>
+                <td class="ellipsis">${escapeHtml(r.name || String(r.jid || '').split('@')[0])}</td>
+                <td>${formatNumber(r.points || 0)}</td>
+                <td>${formatNumber(r.messages || 0)}</td>
+                <td>${formatNumber(r.commands || 0)}</td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="5" class="empty-cell">Belum ada poin musim ini.</td></tr>';
+    }
+    return data;
+  }
+
+  async function loadMarketView() {
+    const data = await api('/api/market');
+    const stats = data.stats || {};
+    const badge = $('marketBadge');
+    if (badge) {
+      badge.textContent = stats.enabled ? `${stats.open || 0} OPEN` : 'DISABLED';
+      badge.className = `badge ${stats.enabled ? 'accent' : ''}`;
+    }
+    renderKvList('marketStatsKv', [
+      ['Listing aktif', String(stats.open || 0)],
+      ['Terjual 24 jam', `${stats.sold24h || 0} (${formatNumber(stats.volume24h || 0)} koin)`],
+      ['Total terjual', String(stats.soldAllTime || 0)],
+      ['Fee penjual', `${stats.feePct || 0}%`],
+      ['Auto-expire', `${stats.expireHours || 0} jam`],
+    ]);
+
+    const body = $('marketListingsBody');
+    if (body) {
+      const rows = data.listings || [];
+      body.innerHTML = rows.length
+        ? rows
+            .map(
+              (l) => `<tr>
+                <td class="mono">#${l.id}</td>
+                <td class="ellipsis">${escapeHtml(l.itemName)}</td>
+                <td>${Number(l.qty) || 0}</td>
+                <td>${formatNumber(l.price || 0)}</td>
+                <td class="ellipsis">${escapeHtml(l.sellerName || String(l.sellerJid || '').split('@')[0])}</td>
+                <td><span class="badge">${escapeHtml(l.status)}</span></td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="6" class="empty-cell">Belum ada listing di pasar.</td></tr>';
+    }
+    return data;
+  }
+
+  async function loadAttendanceView() {
+    const data = await api('/api/attendance');
+    const badge = $('attendanceBadge');
+    if (badge) {
+      badge.textContent = data.enabled ? `${data.openEvents || 0} OPEN` : 'DISABLED';
+      badge.className = `badge ${data.enabled ? 'accent' : ''}`;
+    }
+    renderKvList('attendanceStatusKv', [
+      ['Total event', String(data.events || 0)],
+      ['Event terbuka', String(data.openEvents || 0)],
+      ['Total check-in', String(data.checkins || 0)],
+    ]);
+
+    const body = $('attendanceEventsBody');
+    if (body) {
+      const rows = data.events || [];
+      body.innerHTML = rows.length
+        ? rows
+            .map(
+              (ev) => `<tr>
+                <td class="mono">${escapeHtml(ev.code)}</td>
+                <td class="ellipsis">${escapeHtml(ev.title)}</td>
+                <td>${Number(ev.participants) || 0}</td>
+                <td>${Number(ev.linked) || 0}</td>
+                <td><span class="badge ${ev.status === 'open' ? 'accent' : ''}">${escapeHtml(ev.status)}</span></td>
+                <td class="mono">${formatTimeShort({ epoch: ev.closes_at })}</td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="6" class="empty-cell">Belum ada event absensi.</td></tr>';
+    }
+    return data;
+  }
+
+  async function loadToxicView() {
+    const data = await api('/api/moderation/toxic');
+    const badge = $('toxicBadge');
+    if (badge) {
+      badge.textContent = data.enabled ? `${data.hits24h || 0} HITS/24H` : 'DISABLED';
+      badge.className = `badge ${data.enabled ? 'accent' : ''}`;
+    }
+    renderKvList('toxicKv', [
+      ['Kata terdaftar', String(data.words || 0)],
+      ['Pelanggaran 24 jam', String(data.hits24h || 0)],
+      ['Total pelanggaran', String(data.hitsTotal || 0)],
+      ['Kata teratas', (data.topWords || []).map((w) => w.word).join(', ') || '-'],
+    ]);
+
+    const body = $('toxicHitsBody');
+    if (body) {
+      const rows = data.recent || [];
+      body.innerHTML = rows.length
+        ? rows
+            .map(
+              (h) => `<tr>
+                <td class="mono">${formatTimeShort({ epoch: h.created_at })}</td>
+                <td class="ellipsis">${escapeHtml(h.name || String(h.jid || '').split('@')[0])}</td>
+                <td class="mono">${escapeHtml(h.word || '-')}</td>
+                <td><span class="badge">${escapeHtml(h.action || '-')}</span></td>
+                <td class="mono ellipsis">${escapeHtml(String(h.group_jid || '').split('@')[0])}</td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="5" class="empty-cell">Belum ada pelanggaran kata kasar.</td></tr>';
+    }
+    return data;
+  }
+
   async function loadSecurityView() {
     const data = await api('/api/security/status');
     state.security = data;
@@ -1526,6 +1668,7 @@
     renderSessions(data.sessions || [], data.currentJti);
     renderTerminalAudit(data.terminalAudit?.latest || []);
     await loadModerationExtra().catch(() => {});
+    await loadToxicView().catch(() => {});
   }
 
   // ─── VPS Host Control & Full Interactive PTY Terminal (xterm.js + WebSocket) ───
@@ -2109,9 +2252,9 @@
       } else if (viewName === 'minecraft') {
         await loadMinecraftView();
       } else if (viewName === 'users') {
-        await loadUsersView();
+        await Promise.all([loadUsersView(), loadSeasonView(), loadMarketView()]);
       } else if (viewName === 'comms') {
-        await loadCommsView();
+        await Promise.all([loadCommsView(), loadAttendanceView()]);
       } else if (viewName === 'storage') {
         await loadStorageView();
       } else if (viewName === 'audit') {
@@ -2688,6 +2831,10 @@
       }
     });
     $('btnRefreshModeration').addEventListener('click', () => loadModerationExtra().catch((e) => toast(e.message, 'error')));
+    $('btnRefreshSeason').addEventListener('click', () => loadSeasonView().catch((e) => toast(e.message, 'error')));
+    $('btnRefreshMarket').addEventListener('click', () => loadMarketView().catch((e) => toast(e.message, 'error')));
+    $('btnRefreshAttendance').addEventListener('click', () => loadAttendanceView().catch((e) => toast(e.message, 'error')));
+    $('btnRefreshToxic').addEventListener('click', () => loadToxicView().catch((e) => toast(e.message, 'error')));
 
     // ─── Security & 2FA ───
     $('btnRefreshSecurity').addEventListener('click', () => loadSecurityView().catch((e) => toast(e.message, 'error')));

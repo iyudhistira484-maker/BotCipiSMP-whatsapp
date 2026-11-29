@@ -1105,6 +1105,10 @@ function loadFeatureModules() {
     'raid-guard.js',
     'faq.js',
     'command-stats.js',
+    'marketplace.js',
+    'season.js',
+    'antitoxic.js',
+    'attendance.js',
   ];
 
   for (const fileName of optionalModules) {

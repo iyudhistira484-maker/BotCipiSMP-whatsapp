@@ -358,15 +358,15 @@ async function main() {
     }
   });
 
-  // 6. Overview, Power, Runtime Switches, Pairing & 98-Command Registry
-  await step('Overview, Power, Runtime Switches & 98-Command Registry verified', async () => {
+  // 6. Overview, Power, Runtime Switches, Pairing & 102-Command Registry
+  await step('Overview, Power, Runtime Switches & 102-Command Registry verified', async () => {
     const ov = await req('/api/overview');
     assert.equal(ov.status, 200);
-    assert.equal(ov.data.overview.instance.commands.commandsCount, 98);
+    assert.equal(ov.data.overview.instance.commands.commandsCount, 102);
 
     const cmds = await req('/api/commands');
     assert.equal(cmds.status, 200);
-    assert.equal(cmds.data.commands.length, 98);
+    assert.equal(cmds.data.commands.length, 102);
 
     for (const ownerStrictName of ['tagall', 'hidetag', 'vps', 'sh']) {
       const cmdObj = cmds.data.commands.find((c) => c.name === ownerStrictName);
@@ -899,7 +899,7 @@ async function main() {
     const report = health.data.report;
     assert.ok(report && report.total >= 10, 'Doctor wajib menjalankan minimal 10 pemeriksaan');
     assert.ok(report.checks.some((c) => c.id === 'db_integrity' && c.status === 'ok'), 'Integritas SQLite wajib lolos');
-    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('98')), 'Doctor wajib melaporkan 98 command');
+    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('102')), 'Doctor wajib melaporkan 102 command');
     assert.equal(typeof report.healthy, 'boolean');
   });
 
@@ -921,7 +921,7 @@ async function main() {
   await step('Public /api/status & /status page available without auth', async () => {
     const pub = await req('/api/status', { cookie: '' });
     assert.equal(pub.status, 200);
-    assert.equal(pub.data.bot.commands, 98);
+    assert.equal(pub.data.bot.commands, 102);
     assert.ok(pub.data.community.members >= 1);
     assert.ok(Array.isArray(pub.data.usage.topCommands));
 
@@ -993,6 +993,73 @@ async function main() {
     assert.equal(sec.status, 200);
     assert.ok(sec.data.moderation && typeof sec.data.moderation.warnings === 'number', 'Security status wajib memuat ringkasan moderasi');
     assert.ok(Array.isArray(sec.data.raidEvents));
+  });
+
+  // 29. Marketplace pemain
+  await step('Marketplace: listings, escrow stats & panel endpoint', async () => {
+    const marketMod = require('../lib/marketplace');
+    const { ensureUser } = require('../lib/database');
+    const seller = '628950000001@s.whatsapp.net';
+    ensureUser(seller, 'PanelSeller');
+    const created = marketMod.createListing({ sellerJid: seller, itemName: 'Emerald x16', qty: 16, price: 900 });
+    assert.ok(created.ok, 'Listing marketplace wajib dibuat');
+
+    const market = await req('/api/market');
+    assert.equal(market.status, 200);
+    assert.ok(market.data.stats.open >= 1, 'Statistik marketplace wajib menghitung listing terbuka');
+    assert.ok(
+      market.data.listings.some((l) => l.id === created.id && l.itemName === 'Emerald x16'),
+      'Listing wajib muncul di endpoint panel'
+    );
+  });
+
+  // 30. Musim & Hall of Fame
+  await step('Season leaderboard & Hall of Fame endpoint', async () => {
+    const seasonMod = require('../lib/season');
+    const { ensureUser } = require('../lib/database');
+    const player = '628950000002@s.whatsapp.net';
+    ensureUser(player, 'PanelSeasonPlayer');
+    seasonMod.addPoints(player, { points: 210, messages: 30, commands: 6 });
+
+    const season = await req('/api/season');
+    assert.equal(season.status, 200);
+    assert.ok(season.data.active && season.data.active.name, 'Musim aktif wajib tersedia');
+    assert.ok(season.data.leaderboard.some((r) => r.jid === player && r.points >= 210), 'Poin musim wajib tampil di leaderboard');
+    assert.ok(season.data.active.daysLeft >= 0);
+  });
+
+  // 31. Absensi event MC
+  await step('Attendance events endpoint reflects check-ins', async () => {
+    const attendanceMod = require('../lib/attendance');
+    const event = attendanceMod.openEvent({ title: 'Panel Mabar', minutes: 20, openedBy: 'panel:admin' });
+    assert.ok(event.ok, 'Event absensi wajib dibuka');
+    attendanceMod.checkIn({ code: event.code, mcUsername: 'PanelSteve' });
+    attendanceMod.checkIn({ code: event.code, mcUsername: 'PanelAlex', jid: '628950000003@s.whatsapp.net' });
+
+    const attendance = await req('/api/attendance');
+    assert.equal(attendance.status, 200);
+    assert.ok(attendance.data.openEvents >= 1, 'Event terbuka wajib terhitung');
+    const row = (attendance.data.events || []).find((e) => e.code === event.code);
+    assert.ok(row && Number(row.participants) === 2, 'Jumlah peserta absensi wajib akurat di panel');
+    assert.ok(attendance.data.checkins >= 2);
+  });
+
+  // 32. Anti-kasar (antitoxic)
+  await step('Anti-toxic filter stats & hits exposed to panel', async () => {
+    const toxicMod = require('../lib/antitoxic');
+    toxicMod.ensureSeedWords();
+    const result = toxicMod.scanMessage({
+      groupJid: '120363000000077@g.us',
+      jid: '628950000004@s.whatsapp.net',
+      body: 'dasar anjing kamu',
+    });
+    assert.ok(result.violated, 'Filter wajib mendeteksi kata kasar');
+
+    const toxic = await req('/api/moderation/toxic');
+    assert.equal(toxic.status, 200);
+    assert.ok(toxic.data.words >= 20, 'Daftar kata bawaan wajib ter-seed');
+    assert.ok(toxic.data.hitsTotal >= 1, 'Pelanggaran wajib tercatat');
+    assert.ok((toxic.data.recent || []).length >= 1, 'Riwayat pelanggaran wajib tampil');
   });
 
   await stopControlPanelServer();
