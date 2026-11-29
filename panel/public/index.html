@@ -18,12 +18,12 @@
   <meta name="theme-color" content="#07060F" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f3f6fa" media="(prefers-color-scheme: light)" />
   <meta name="application-name" content="Cipi Panel" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=20261130a" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/assets/logo-cp-192.png?v=20261130a" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-cp-180.png?v=20261130a" />
-  <link rel="manifest" href="/manifest.webmanifest?v=20261130a" />
-  <link rel="stylesheet" href="/vendor/xterm.css?v=20261130a" />
-  <link rel="stylesheet" href="/styles.css?v=20261130a" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=20261201a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/logo-cp-192.png?v=20261201a" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-cp-180.png?v=20261201a" />
+  <link rel="manifest" href="/manifest.webmanifest?v=20261201a" />
+  <link rel="stylesheet" href="/vendor/xterm.css?v=20261201a" />
+  <link rel="stylesheet" href="/styles.css?v=20261201a" />
 </head>
 <body>
   <!-- ═══ Authentication Gate ═══ -->
@@ -32,7 +32,7 @@
       <div class="auth-header">
         <div class="cp-brand">
           <span class="cp-mark" aria-hidden="true">
-            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261130a" alt="" width="34" height="34" draggable="false" decoding="async" />
+            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261201a" alt="" width="34" height="34" draggable="false" decoding="async" />
           </span>
           <div class="cp-brand-text">
             <span class="cp-brand-title">Cipi Panel</span>
@@ -76,7 +76,7 @@
       <div class="sidebar-top">
         <div class="cp-brand">
           <span class="cp-mark" title="CP — Cipi Panel">
-            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261130a" alt="CP Logo" width="34" height="34" draggable="false" decoding="async" />
+            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261201a" alt="CP Logo" width="34" height="34" draggable="false" decoding="async" />
           </span>
           <div class="cp-brand-text">
             <span class="cp-brand-title">Cipi Panel</span>
@@ -109,7 +109,7 @@
             <svg width="15" height="15" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
             <span>Runtime &amp; Commands</span>
           </span>
-          <span id="navCmdCount" class="nav-count">98</span>
+          <span id="navCmdCount" class="nav-count">102</span>
         </button>
 
         <button type="button" class="nav-btn" data-view="minecraft">
@@ -249,7 +249,7 @@
         <button type="button" class="view-tab-pill" data-view="runtime">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
           <span>Runtime</span>
-          <span id="tabCmdCount" class="nav-count">98</span>
+          <span id="tabCmdCount" class="nav-count">102</span>
         </button>
         <button type="button" class="view-tab-pill" data-view="minecraft">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
@@ -696,6 +696,63 @@
               </table>
             </div>
           </div>
+
+          <div class="two-col-grid">
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Season Leaderboard &amp; Hall of Fame</div>
+                <div class="panel-head-actions">
+                  <span id="seasonBadge" class="badge">CHECKING</span>
+                  <button type="button" id="btnRefreshSeason" class="btn btn-sm">Refresh</button>
+                </div>
+              </div>
+              <div class="panel-body">
+                <div id="seasonStatusKv" class="kv-list"></div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Rank</th>
+                      <th>Member</th>
+                      <th>Points</th>
+                      <th>Messages</th>
+                      <th>Commands</th>
+                    </tr>
+                  </thead>
+                  <tbody id="seasonLeaderboardBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Player Marketplace</div>
+                <div class="panel-head-actions">
+                  <span id="marketBadge" class="badge">CHECKING</span>
+                  <button type="button" id="btnRefreshMarket" class="btn btn-sm">Refresh</button>
+                </div>
+              </div>
+              <div class="panel-body">
+                <div id="marketStatsKv" class="kv-list"></div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Item</th>
+                      <th>Qty</th>
+                      <th>Price</th>
+                      <th>Seller</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="marketListingsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- ═══ VIEW 5: Broadcast & Support Tickets ═══ -->
@@ -751,6 +808,33 @@
                   <tbody id="ticketsTableBody"></tbody>
                 </table>
               </div>
+            </div>
+          </div>
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Attendance Events (Minecraft Check-in)</div>
+              <div class="panel-head-actions">
+                <span id="attendanceBadge" class="badge">CHECKING</span>
+                <button type="button" id="btnRefreshAttendance" class="btn btn-sm">Refresh</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="attendanceStatusKv" class="kv-list"></div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Code</th>
+                    <th>Title</th>
+                    <th>Participants</th>
+                    <th>Linked</th>
+                    <th>Status</th>
+                    <th>Closes (WIB)</th>
+                  </tr>
+                </thead>
+                <tbody id="attendanceEventsBody"></tbody>
+              </table>
             </div>
           </div>
         </section>
@@ -1110,6 +1194,33 @@
             </div>
           </div>
 
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Anti-Kasar Filter (Antitoxic)</div>
+              <div class="panel-head-actions">
+                <span id="toxicBadge" class="badge">CHECKING</span>
+                <button type="button" id="btnRefreshToxic" class="btn btn-sm">Refresh</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="toxicKv" class="kv-list"></div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time (WIB)</th>
+                    <th>Member</th>
+                    <th>Word</th>
+                    <th>Action</th>
+                    <th>Group</th>
+                  </tr>
+                </thead>
+                <tbody id="toxicHitsBody"></tbody>
+              </table>
+            </div>
+          </div>
+
           <div class="two-col-grid">
             <div class="panel-card">
               <div class="panel-head">
@@ -1289,9 +1400,9 @@
 
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script src="/vendor/xterm.js?v=20261130a"></script>
-  <script src="/vendor/addon-fit.js?v=20261130a"></script>
-  <script src="/charts.js?v=20261130a"></script>
-  <script src="/app.js?v=20261130a"></script>
+  <script src="/vendor/xterm.js?v=20261201a"></script>
+  <script src="/vendor/addon-fit.js?v=20261201a"></script>
+  <script src="/charts.js?v=20261201a"></script>
+  <script src="/app.js?v=20261201a"></script>
 </body>
 </html>

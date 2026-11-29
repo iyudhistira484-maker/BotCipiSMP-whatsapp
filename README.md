@@ -301,9 +301,34 @@ Atur di `.env`:
 7. **Cloud backup (Google Drive)**: dengan `BACKUP_CLOUD_ENABLED=true` dan `rclone` terpasang (`rclone config` → remote `gdrive`), setiap snapshot harian ikut diunggah ke `BACKUP_CLOUD_REMOTE`. Tombol **Upload Backup Terbaru** dan riwayat upload ada di panel *Storage*.
 8. **`.doctor` diagnostik**: 11 pemeriksaan (integritas SQLite, ukuran WAL, sisa disk, kesegaran backup, cloud, sesi WA, Pterodactyl, RCON, watchdog, 2FA, registry command) dengan status OK/peringatan/gagal — juga tersedia sebagai kartu *Health Check* di panel *Runtime*.
 
+### J. Gelombang 5A — Marketplace, Musim, Anti-Kasar & Absensi Event MC
+
+| Variabel `.env` | Default | Penjelasan |
+|---|---|---|
+| `MARKET_ENABLED` | `true` | Marketplace antar pemain |
+| `MARKET_EXPIRE_HOURS` | `48` | Listing kedaluwarsa otomatis |
+| `MARKET_MAX_ACTIVE` | `5` | Listing aktif maksimal per orang |
+| `MARKET_MIN_PRICE` / `MARKET_MAX_PRICE` | `10` / `500000` | Batas harga listing (koin) |
+| `MARKET_FEE_PCT` | `0` | Potongan penjual (%) |
+| `SEASON_ENABLED` | `true` | Sistem musim (season) |
+| `SEASON_LENGTH_DAYS` | `30` | Panjang satu musim |
+| `SEASON_POINT_MESSAGE` / `SEASON_POINT_COMMAND` / `SEASON_POINT_MC_LINK` | `1` / `2` / `25` | Poin per aktivitas |
+| `SEASON_REWARD_TOP1` / `TOP2` / `TOP3` | `10000` / `6000` / `3000` | Hadiah koin juara |
+| `ANTITOXIC_ENABLED` | `true` | Filter kata kasar |
+| `ANTITOXIC_DEFAULT_ON` | `true` | Default aktif di setiap grup |
+| `ANTITOXIC_WARN` / `ANTITOXIC_DELETE` | `true` / `true` | Pelanggaran → warn & hapus pesan |
+| `ATTENDANCE_ENABLED` | `true` | Absensi event MC |
+| `ATTENDANCE_MINUTES` | `30` | Durasi default event |
+| `ATTENDANCE_REWARD_COINS` / `REWARD_XP` | `500` / `60` | Hadiah check-in (akun tertaut) |
+
+1. **Marketplace pemain (`.pasar`)**: jual item in-game dengan harga koin, pembeli bayar lewat **escrow** (koin langsung masuk ke penjual), listing auto-expire 48 jam, maksimal 5 listing aktif. Riwayat & statistik volume tampil di panel *Users*.
+2. **Musim & Hall of Fame (`.musim`)**: poin dari chat, command, dan tautan Minecraft; papan peringkat live, sisa hari, hadiah juara 1–3 otomatis saat musim berakhir (cron 00:05 WIB), dan rekor tersimpan permanen di Hall of Fame (`.musim hof`).
+3. **Anti-kasar (`.antikasar`)**: 24 kata bawaan + deteksi obfuscation (`k0nt0l`, `a$u`), per-grup `on/off`, admin bisa menambah/menghapus kata. Pelanggaran otomatis menghapus pesan dan **menjadi warn** (berujung auto-mute sesuai `WARN_MUTE_THRESHOLD`).
+4. **Absensi event MC (`.absen`)**: admin membuka event → bot menerbitkan kode `EV-XXXXXX`. Pemain cukup mengetik kode di chat Minecraft; bot mencatat kehadiran, mengirim konfirmasi ke grup bridge, dan memberi koin + XP untuk akun yang sudah tertaut. Rekap (`.absen cek <kode>`) & riwayat tampil di panel *Comms*.
+
 ---
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 8 — 98 Command Utama)
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 9 — 102 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
@@ -311,14 +336,17 @@ Atur di `.env`:
 | **Grup** | `.welcome` (`on`/`off`/`setjoin`/`setleave`/`test`) | Kartu sambutan & perpisahan member bergambar |
 | **Grup** | `.antilink` (`on`/`off`), `.antispam` (`on`/`off`), `.mute` (`on`/`off`) | Sensor tautan luar otomatis, pelindung banjir pesan, & bisukan bot di grup |
 | **Grup** | `.warn` (`list`), `.unwarn`, `.faq` (`tambah`/`hapus`/`statistik`) | Peringatan bertingkat + auto-mute, & auto-responder FAQ berbasis kata kunci |
+| **Grup** | `.antikasar` (`on`/`off`/`tambah`/`hapus`/`daftar`) | Filter kata kasar dengan deteksi obfuscation, terintegrasi warn |
 | **Grup** | `.tagall`, `.hidetag`, `.kick`, `.promote`, `.demote`, `.buka`, `.tutup` | Panggil member, pengumuman tersembunyi, moderasi member & buka/tutup grup |
 | **Ekonomi & Level** | `.saldo`, `.daily`, `.weekly`, `.kerja`, `.transfer`, `.leaderboard` (`saldo`/`level`), `.level` | Dompet Sakura Coin, klaim beruntun, kerja kawaii, transfer koin, kartu Top 10 & progres XP otomatis |
 | **Ekonomi & Level** | `.redeem`, `.ajak` (`top`), `.pakai` | Tukar voucher, program undang teman (kode unik), & bonus koin pemula |
+| **Ekonomi & Level** | `.pasar` (`jual`/`beli`/`batal`/`saya`), `.musim` (`hof`/`tutup`) | Marketplace escrow antar pemain & papan poin musim + Hall of Fame |
 | **Tools** | `.sticker` (`.s` / `.s crop` / `.s Pack \| Author`), `.toimg` | Pembuat stiker foto & video/GIF ber-EXIF serta pengubah stiker menjadi PNG |
 | **Tools** | `.tiktok` (`.tt`), `.ig`, `.yt` / `.ytmp3`, `.dl` | Downloader TikTok tanpa WM, Reels/Post IG, YouTube MP4/MP3 & auto-router dengan fallback API + info sisa limit |
 | **Minecraft & AI** | `.server` (`.mc` / `.ip`), `.ai` (`.tanya`) | Kartu status server Minecraft (Java + Geyser Bedrock) via `mcsrvstat` & chat AI multi-provider berlimit harian |
 | **Minecraft & AI** | `.link` (`bedrock` / `verif`), `.unlink`, `.akun`, `.tukar` | Verifikasi akun WA $\leftrightarrow$ Minecraft Java/Bedrock, info jam bermain, & tukar koin ke item in-game berkuota harian (auto-refund bila gagal) |
 | **Komunitas** | `.giveaway` (`list`/`buat`/`end`/`reroll`/`batal`), `.ikut` | Giveaway berdurasi dengan tombol publik & undian pemenang + pembagian koin otomatis |
+| **Komunitas** | `.absen` (`buka`/`tutup`/`cek`) | Absensi event MC via kode check-in di chat in-game |
 | **Komunitas** | `.event` (`tambah`/`uji`/`hapus`), `.lapor`, `.tiket` (`balas`/`tutup`) | Pengingat event sekali/berulang via `node-cron` WIB & tiket bantuan 2 arah WA $\leftrightarrow$ Discord |
 | **Komunitas** | `.topserver` (`playtime`/`quest`), `.quest` (`klaim`) | Kartu Canvas Top 10 Jam Main MC / Penyelesai Misi & 3 Quest Harian acak per user (reset 00:00 WIB) |
 | **Kawaii** | `.anime`, `.gacha` (`1`/`10`/`info`/`tukar`), `.koleksi` | Gambar anime acak, Gacha Waifu `N/R/SR/SSR` berkartu Canvas + Pity 50x, & album koleksi |
@@ -338,7 +366,7 @@ Atur di `.env`:
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (90 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets`, `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid), serta `Audit & Access` (`HMAC-SHA256` session + rate-limiter) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, dan halaman publik `/status`.
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (90 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets`, `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid), serta `Audit & Access` (`HMAC-SHA256` session + rate-limiter) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, dan halaman publik `/status`.
 
 ### Cara Menjalankan Cipi Panel
 ```bash

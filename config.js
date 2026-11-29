@@ -427,6 +427,47 @@ const config = {
     uploadAfterBackup: parseBool(process.env.BACKUP_CLOUD_AUTO, true),
   },
 
+  // Marketplace antar pemain (escrow Sakura Coin)
+  market: {
+    enabled: parseBool(process.env.MARKET_ENABLED, true),
+    maxActivePerUser: Math.max(1, Number(process.env.MARKET_MAX_ACTIVE || 5)),
+    expireHours: Math.max(1, Number(process.env.MARKET_EXPIRE_HOURS || 48)),
+    minPrice: Math.max(1, Number(process.env.MARKET_MIN_PRICE || 10)),
+    maxPrice: Math.max(100, Number(process.env.MARKET_MAX_PRICE || 500000)),
+    feePct: Math.max(0, Number(process.env.MARKET_FEE_PCT || 0)), // 0 = tanpa biaya
+  },
+
+  // Musim (season) + Hall of Fame
+  season: {
+    enabled: parseBool(process.env.SEASON_ENABLED, true),
+    lengthDays: Math.max(7, Number(process.env.SEASON_LENGTH_DAYS || 30)),
+    pointsPerMessage: Math.max(0, Number(process.env.SEASON_POINT_MESSAGE || 1)),
+    pointsPerCommand: Math.max(0, Number(process.env.SEASON_POINT_COMMAND || 2)),
+    pointsPerMinecraftLink: Math.max(0, Number(process.env.SEASON_POINT_MC_LINK || 25)),
+    rewardTop1: Math.max(0, Number(process.env.SEASON_REWARD_TOP1 || 10000)),
+    rewardTop2: Math.max(0, Number(process.env.SEASON_REWARD_TOP2 || 6000)),
+    rewardTop3: Math.max(0, Number(process.env.SEASON_REWARD_TOP3 || 3000)),
+    hallOfFameSize: Math.max(3, Number(process.env.SEASON_HOF_SIZE || 10)),
+  },
+
+  // Anti-kasar (antitoxic) terintegrasi sistem warn
+  antitoxic: {
+    enabled: parseBool(process.env.ANTITOXIC_ENABLED, true),
+    defaultGroupEnabled: parseBool(process.env.ANTITOXIC_DEFAULT_ON, true),
+    warnPerViolation: parseBool(process.env.ANTITOXIC_WARN, true),
+    deleteMessage: parseBool(process.env.ANTITOXIC_DELETE, true),
+    maxSnippet: Math.max(20, Number(process.env.ANTITOXIC_SNIPPET || 120)),
+  },
+
+  // Absensi event Minecraft (check-in via chat in-game)
+  attendance: {
+    enabled: parseBool(process.env.ATTENDANCE_ENABLED, true),
+    defaultMinutes: Math.max(1, Number(process.env.ATTENDANCE_MINUTES || 30)),
+    rewardCoins: Math.max(0, Number(process.env.ATTENDANCE_REWARD_COINS || 500)),
+    rewardXp: Math.max(0, Number(process.env.ATTENDANCE_REWARD_XP || 60)),
+    maxOpenEvents: Math.max(1, Number(process.env.ATTENDANCE_MAX_OPEN || 3)),
+  },
+
   // Cipi Panel (Web Control Dashboard bergaya Pterodactyl)
   panel: {
     enabled: parseBool(process.env.PANEL_ENABLED, true),
