@@ -31,18 +31,24 @@ function extractQuotedCipher(quotedMessage) {
 function buildAuditVerdict(decoded) {
   const res = decoded.residue || null;
   if (!res) return 'tidak diaudit';
-  if (res.clean && decoded.syntaxValid) return 'Bersih 100% (0 sisa)';
+  if (res.structuralScore === 0 && decoded.syntaxValid) {
+    return res.hexIdentifiers > 0
+      ? `Struktur bersih (sisa ${res.hexIdentifiers} nama _0x)`
+      : 'Bersih 100% (0 sisa)';
+  }
 
   const parts = [];
-  if (res.hexIdentifiers) parts.push(`${res.hexIdentifiers} _0x`);
-  if (res.decoderCalls) parts.push(`${res.decoderCalls} decoder`);
   if (res.stringArrays) parts.push(`${res.stringArrays} string-array`);
+  if (res.decoderCalls) parts.push(`${res.decoderCalls} decoder`);
   if (res.rotators) parts.push(`${res.rotators} rotator`);
   if (res.arrayIndexChains) parts.push(`${res.arrayIndexChains} index-chain`);
   if (res.base64Blobs) parts.push(`${res.base64Blobs} blob base64`);
+  if (res.orderStrings) parts.push(`${res.orderStrings} string orde flatten`);
+  if (res.junkNumericObjects) parts.push(`${res.junkNumericObjects} objek junk`);
+  if (res.renamedArgs) parts.push(`${res.renamedArgs} argN`);
   if (res.dynamicEval) parts.push(`${res.dynamicEval} eval/atob`);
-  const detail = parts.length > 0 ? parts.join(', ') : 'obfuscation belum terurai';
-  return `sisa ${res.score} (${detail})`;
+  const detail = parts.length > 0 ? parts.join(', ') : 'pola belum dikenali';
+  return `struktur sisa ${res.structuralScore} (${detail})`;
 }
 
 module.exports = {
