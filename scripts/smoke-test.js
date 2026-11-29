@@ -3016,6 +3016,143 @@ async function run() {
   configMod.cloudBackup = savedCloud;
   configMod.dryRun = savedDryRun;
 
+  // =====================================================================
+  // GELOMBANG 7 — OPERASIONAL: RETENSI LOG & RESTORE TERENKRIPSI
+  // =====================================================================
+  const logRetention = require('../lib/log-retention');
+
+  // g1. Retensi log: pratinjau tidak menghapus, eksekusi memangkas
+  //     log+rantai secara berpasangan dan menyisakan anchor yang valid.
+  const realDateNow = Date.now;
+  const oldBase = realDateNow() - 20 * 86400000;
+  try {
+    let clock = oldBase;
+    Date.now = () => clock;
+    for (let i = 0; i < 30; i++) {
+      clock = oldBase + i * 1000;
+      addAuditLog({
+        level: 'info',
+        category: 'retention-smoke',
+        actorJid: 'smoke',
+        target: `old-${i}`,
+        action: 'retention_probe',
+        details: { i },
+      });
+    }
+  } finally {
+    Date.now = realDateNow;
+  }
+  assert(auditIntegrity.verifyChain({ limit: 0 }).ok, 'Rantai wajib utuh sebelum pemangkasan');
+
+  assert.strictEqual(logRetention.pruneLogs({ days: 0 }).skipped, true, 'Retensi 0 hari wajib nonaktif');
+
+  const retentionPreview = logRetention.pruneLogs({ days: 5, minKeep: 10, dryRun: true });
+  assert(retentionPreview.removableLogs >= 30, 'Pratinjau wajib menemukan log lama');
+  assert(retentionPreview.removableChain >= 30, 'Pratinjau wajib menemukan entri rantai lama');
+  assert.strictEqual(retentionPreview.removedLogs, 0, 'Pratinjau tidak boleh menghapus log');
+  assert(getDb().get("SELECT COUNT(*) AS c FROM logs WHERE category = 'retention-smoke'").c === 30,
+    'Pratinjau tidak boleh mengubah isi tabel logs');
+
+  const pruned = logRetention.pruneLogs({ days: 5, minKeep: 10 });
+  assert(pruned.ok && !pruned.dryRun);
+  assert(pruned.removedLogs >= 30, `Log lama wajib terpangkas (${pruned.removedLogs})`);
+  assert(pruned.removedChain >= 30, `Rantai lama wajib terpangkas (${pruned.removedChain})`);
+  assert.strictEqual(
+    getDb().get('SELECT COUNT(*) AS c FROM logs WHERE created_at < ?', [pruned.cutoff]).c,
+    0,
+    'Tidak boleh ada log lebih tua dari cutoff yang tersisa'
+  );
+  assert.strictEqual(
+    getDb().get(
+      `SELECT COUNT(*) AS c FROM audit_chain ch
+        LEFT JOIN logs l ON l.id = ch.log_id
+       WHERE l.id IS NULL OR l.created_at < ?`,
+      [pruned.cutoff]
+    ).c,
+    0,
+    'Tidak boleh ada entri rantai yatim/terlalu tua yang tersisa'
+  );
+  assert(pruned.anchor && String(pruned.anchor.hash).length >= 32, 'Anchor hash wajib tersimpan');
+  assert.strictEqual(logRetention.getChainAnchor().hash, pruned.anchor.hash, 'Anchor wajib persisten di settings');
+
+  const chainAfterPrune = auditIntegrity.verifyChain({ limit: 0 });
+  assert(chainAfterPrune.ok, `Rantai wajib tetap valid lewat anchor (${chainAfterPrune.reason || 'ok'})`);
+  assert.ok(chainAfterPrune.anchor && chainAfterPrune.anchor.hash, 'Status anchor wajib tersedia');
+  assert.strictEqual(chainAfterPrune.anchorUsed, false,
+    'Anchor di luar batas rantai tidak boleh dipakai sebagai titik awal');
+  const prunedAgain = logRetention.pruneLogs({ days: 5, minKeep: 10 });
+  assert.strictEqual(prunedAgain.removedLogs, 0, 'Pemangkasan kedua tidak boleh menghapus apa pun');
+
+  // g1b. Skenario normal retensi: awalan rantai dipangkas, entri pertama yang
+  //      tersisa merujuk ke hash anchor, dan tamper setelahnya tetap terdeteksi.
+  const prefixRows = getDb().all('SELECT id, log_id, hash FROM audit_chain ORDER BY id ASC LIMIT 5');
+  assert.strictEqual(prefixRows.length, 5, 'Butuh 5 entri rantai untuk uji awalan');
+  const prefixIds = prefixRows.map((r) => r.id);
+  const prefixLogIds = prefixRows.map((r) => r.log_id);
+  getDb().run(`DELETE FROM audit_chain WHERE id IN (${prefixIds.map(() => '?').join(',')})`, prefixIds);
+  getDb().run(
+    `DELETE FROM logs WHERE id IN (${prefixLogIds.map(() => '?').join(',')})
+       AND NOT EXISTS (SELECT 1 FROM audit_chain c WHERE c.log_id = logs.id)`,
+    prefixLogIds
+  );
+  logRetention.setChainAnchor({
+    hash: prefixRows[prefixRows.length - 1].hash,
+    at: Date.now(),
+    removedChain: prefixIds.length,
+    removedLogs: prefixLogIds.length,
+    untilLogId: prefixLogIds[prefixLogIds.length - 1],
+  });
+  const prefixVerify = auditIntegrity.verifyChain({ limit: 0 });
+  assert(prefixVerify.ok, `Rantai wajib valid setelah awalan dipangkas (${prefixVerify.reason || 'ok'})`);
+  assert.strictEqual(prefixVerify.anchorUsed, true, 'Verifikasi penuh wajib dimulai dari anchor');
+
+  const tamperTarget = getDb().get(
+    'SELECT l.id, l.details_json FROM logs l JOIN audit_chain c ON c.log_id = l.id ORDER BY l.id DESC LIMIT 1'
+  );
+  getDb().run('UPDATE logs SET details_json = ? WHERE id = ?', ['{"retention_tamper":true}', tamperTarget.id]);
+  const tamperedAfterAnchor = auditIntegrity.verifyChain({ limit: 0 });
+  assert.strictEqual(tamperedAfterAnchor.ok, false, 'Tamper setelah anchor wajib terdeteksi');
+  assert.strictEqual(tamperedAfterAnchor.reason, 'hash_mismatch');
+  getDb().run('UPDATE logs SET details_json = ? WHERE id = ?', [tamperTarget.details_json, tamperTarget.id]);
+  assert(auditIntegrity.verifyChain({ limit: 0 }).ok, 'Rantai wajib pulih setelah data dikembalikan');
+
+  // g2. Backup terenkripsi: tampil di daftar, terunduh, dan bisa direstore
+  //     (dekripsi ke temp + validasi header SQLite, tanpa menyentuh DB aktif).
+  const backupLib = require('../lib/backup');
+  const secSaved = {
+    enabled: configMod.security.backupEncryptEnabled,
+    key: configMod.security.backupEncryptKey,
+    removePlain: configMod.security.backupEncryptRemovePlain,
+  };
+  configMod.security.backupEncryptEnabled = true;
+  configMod.security.backupEncryptKey = 'smoke-restore-key-32-characters-ok!';
+  configMod.security.backupEncryptRemovePlain = false;
+  try {
+    const encCreate = await createBackup('smoke-enc');
+    assert(encCreate.encrypted && encCreate.encryptedFile, 'Backup wajib menghasilkan salinan .enc');
+    const encName = encCreate.encryptedFile;
+    assert(backupLib.isEncryptedBackupName(encName), 'Nama file .enc wajib dikenali');
+    assert(!backupLib.listBackups().some((f) => f.encrypted), 'Daftar default wajib tanpa .enc');
+    assert(backupLib.listBackups({ includeEncrypted: true }).some((f) => f.fileName === encName),
+      'Daftar lengkap wajib memuat .enc');
+    assert(backupLib.getBackupByName(encName)?.encrypted === true, 'getBackupByName wajib menerima .enc');
+
+    const encRestore = await backupLib.restoreBackup(encName, { simulate: true, restart: false, actorJid: 'smoke' });
+    assert(encRestore.ok && encRestore.encryptedSource === true, 'Restore simulasi dari .enc wajib sukses');
+    assert(encRestore.simulated === true && encRestore.needsRestart === false);
+
+    configMod.security.backupEncryptKey = 'kunci-yang-salah-sekali-32-char!';
+    const wrongKey = await backupLib.restoreBackup(encName, { simulate: true, restart: false, actorJid: 'smoke' });
+    assert.strictEqual(wrongKey.ok, false, 'Kunci salah wajib menolak restore');
+    assert.strictEqual(wrongKey.reason, 'decrypt_failed');
+    const tempLeft = fs.readdirSync(configMod.paths.backupsDir).filter((f) => f.startsWith('.restore-'));
+    assert.strictEqual(tempLeft.length, 0, 'File temp dekripsi wajib dibersihkan');
+  } finally {
+    configMod.security.backupEncryptEnabled = secSaved.enabled;
+    configMod.security.backupEncryptKey = secSaved.key;
+    configMod.security.backupEncryptRemovePlain = secSaved.removePlain;
+  }
+
   stopKawaiiSchedulers();
   stopCommunitySchedulers();
   closeDatabase();
@@ -3036,6 +3173,7 @@ async function run() {
   console.log('│ ✅ [43/45] Gelombang 5A (Marketplace Escrow, Musim & Hall of Fame, Anti-Kasar + Warn, Absensi Event MC) lulus');
   console.log('│ ✅ [44/45] Gelombang 5B (Staff Panel Multi-User, Broadcast Terjadwal, AI Translate + OCR, Misi Komunitas) lulus');
   console.log('│ ✅ [45/45] Gelombang 6 (Panel Guard, Lockdown Darurat, Rantai Audit Tamper-Evident, Postur Keamanan & Enkripsi Backup) lulus');
+  console.log('│ ✅ [46/46] Gelombang 7 (Retensi Audit Log Ber-anchor & Restore Backup Terenkripsi) lulus');
   console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 9 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
 }
 

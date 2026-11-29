@@ -70,10 +70,10 @@ async function req(urlPath, opts = {}) {
   let data = null;
   let rawBuffer = null;
 
-  if (contentType.includes('application/json')) {
-    data = await res.json();
-  } else if (opts.binary) {
+  if (opts.binary) {
     rawBuffer = Buffer.from(await res.arrayBuffer());
+  } else if (contentType.includes('application/json')) {
+    data = await res.json();
   } else {
     data = await res.text();
   }
@@ -1379,6 +1379,70 @@ async function main() {
     getDb().run('UPDATE logs SET details_json = ? WHERE id = ?', [targetLog.details_json, targetLog.id]);
     const restored = await req('/api/security/integrity/verify', { method: 'POST', body: { limit: 5000 } });
     assert.equal(restored.data.verification.ok, true, 'Rantai wajib valid lagi setelah data dipulihkan');
+
+    // Endpoint publik /healthz: tanpa sesi, ringkas, tanpa data sensitif
+    const healthNoAuth = await req('/healthz', { cookie: '' });
+    assert.equal(healthNoAuth.status, 200, '/healthz wajib bisa diakses tanpa sesi');
+    assert.equal(healthNoAuth.data.ok, true);
+    assert.ok(healthNoAuth.data.version, '/healthz wajib menyertakan versi');
+    assert.equal(typeof healthNoAuth.data.uptimeSec, 'number');
+    assert.equal(healthNoAuth.data.username, undefined, '/healthz tidak boleh membocorkan username');
+    assert.equal(JSON.stringify(healthNoAuth.data).includes(tmpRoot), false, '/healthz tidak boleh membocorkan path');
+    const healthHead = await req('/healthz', { method: 'HEAD', cookie: '', binary: true });
+    assert.equal(healthHead.status, 200, 'HEAD /healthz wajib didukung');
+
+    // Retensi log: hanya admin/owner yang boleh memangkas
+    const pruneViewer = await req('/api/staff/create', {
+      method: 'POST',
+      body: { username: 'pruneviewer', password: 'PruneViewer2026', role: 'viewer' },
+    });
+    assert.equal(pruneViewer.status, 200);
+    const pruneLogin = await req('/api/auth/login', {
+      method: 'POST',
+      cookie: '',
+      body: { username: 'pruneviewer', password: 'PruneViewer2026' },
+    });
+    assert.equal(pruneLogin.status, 200);
+    const pruneViewerCookie = pruneLogin.setCookie.split(';')[0];
+    const pruneDenied = await req('/api/logs/prune', {
+      method: 'POST',
+      cookie: pruneViewerCookie,
+      body: { dryRun: true },
+    });
+    assert.equal(pruneDenied.status, 403, 'Viewer tidak boleh memangkas log');
+    await req('/api/staff/delete', { method: 'POST', body: { username: 'pruneviewer' } });
+
+    const prunePreview = await req('/api/logs/prune', { method: 'POST', body: { dryRun: true } });
+    assert.equal(prunePreview.status, 200);
+    assert.equal(prunePreview.data.dryRun, true);
+    assert.equal(prunePreview.data.removedLogs, 0, 'Pratinjau tidak boleh menghapus apa pun');
+    const auditWithRetention = await req('/api/audit');
+    assert.equal(auditWithRetention.status, 200);
+    assert.ok(auditWithRetention.data.retention, '/api/audit wajib menyertakan info retensi');
+
+    // Backup terenkripsi tampil, bisa diunduh, dan restore menolak file rusak
+    const fakeEncName = 'cipismp-backup-20260101-000000-panelexp.db.enc';
+    const fakeEncPath = path.join(tmpRoot, 'backups', fakeEncName);
+    fs.mkdirSync(path.dirname(fakeEncPath), { recursive: true });
+    fs.writeFileSync(fakeEncPath, 'CPENC1-bukan-cipher-valid');
+    const backupsList = await req('/api/backups');
+    assert.equal(backupsList.status, 200);
+    const encRow = (backupsList.data.backups || []).find((b) => b.name === fakeEncName);
+    assert.ok(encRow, 'Snapshot .enc wajib tampil di daftar backup');
+    assert.equal(encRow.encrypted, true, 'Snapshot .enc wajib ditandai encrypted');
+    const encDownload = await req(`/api/backups/download?file=${encodeURIComponent(fakeEncName)}`, { binary: true });
+    assert.equal(encDownload.status, 200);
+    assert.ok(encDownload.rawBuffer.length > 0, 'Unduhan .enc tidak boleh kosong');
+    const encRestore = await req('/api/backups/restore', {
+      method: 'POST',
+      body: { file: fakeEncName, confirm: 'RESTORE', restart: false },
+    });
+    assert.equal(encRestore.status, 400, 'Restore .enc rusak wajib ditolak');
+    assert.equal(encRestore.data.ok, false);
+    assert.ok(['decrypt_failed', 'invalid_sqlite_file'].includes(encRestore.data.reason), encRestore.data.reason);
+    const leftoverTemp = fs.readdirSync(path.join(tmpRoot, 'backups')).filter((f) => f.startsWith('.restore-'));
+    assert.equal(leftoverTemp.length, 0, 'File temp hasil dekripsi wajib dibersihkan');
+    fs.rmSync(fakeEncPath, { force: true });
 
     // Lockdown membekukan mutasi panel
     const on = await req('/api/security/lockdown', {

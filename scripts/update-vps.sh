@@ -184,24 +184,27 @@ restart_bot() {
 }
 
 health_check() {
-  local port url code i
+  local port url code i path
   port="$(detect_panel_port)"
-  url="http://127.0.0.1:${port}/api/auth/status"
-  log "Health check panel: $url"
+  log "Health check panel: http://127.0.0.1:${port}/healthz"
   for i in $(seq 1 12); do
-    if command -v curl >/dev/null 2>&1; then
-      code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$url" 2>/dev/null || true)"
-    else
-      code="$(node -e '
-        fetch(process.argv[1], { signal: AbortSignal.timeout(3000) })
-          .then((r) => { console.log(r.status); })
-          .catch(() => { console.log("000"); });
-      ' "$url" 2>/dev/null || echo 000)"
-    fi
-    if [ "$code" = "200" ]; then
-      ok "Panel membalas 200 (port $port)."
-      return 0
-    fi
+    # /healthz = endpoint publik baru; /api/auth/status = fallback versi lama.
+    for path in /healthz /api/auth/status; do
+      url="http://127.0.0.1:${port}${path}"
+      if command -v curl >/dev/null 2>&1; then
+        code="$(curl -s -o /dev/null -w '%{http_code}' --max-time 3 "$url" 2>/dev/null || true)"
+      else
+        code="$(node -e '
+          fetch(process.argv[1], { signal: AbortSignal.timeout(3000) })
+            .then((r) => { console.log(r.status); })
+            .catch(() => { console.log("000"); });
+        ' "$url" 2>/dev/null || echo 000)"
+      fi
+      if [ "$code" = "200" ]; then
+        ok "Panel membalas 200 via $path (port $port)."
+        return 0
+      fi
+    done
     sleep 2
   done
   warn "Panel tidak membalas 200 di port $port setelah 24 detik."

@@ -32,6 +32,7 @@ const {
 } = require('./lib/buttons');
 const { checkRateLimit, checkCooldown } = require('./lib/limits');
 const { startBackupScheduler, stopBackupScheduler } = require('./lib/backup');
+const { startLogRetentionScheduler, stopLogRetentionScheduler } = require('./lib/log-retention');
 const {
   attachBotRuntimeToPanel,
   startControlPanelServer,
@@ -1218,6 +1219,7 @@ async function startBot() {
   loadCommands();
   loadFeatureModules();
   await startBackupScheduler();
+  startLogRetentionScheduler();
 
   if (config.panel.enabled) {
     attachBotRuntimeToPanel({
@@ -1287,6 +1289,7 @@ function gracefulShutdown(signal) {
 
   if (reconnectTimer) clearTimeout(reconnectTimer);
   stopBackupScheduler();
+  stopLogRetentionScheduler();
   stopControlPanelServer().catch(() => {});
 
   try {

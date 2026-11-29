@@ -404,6 +404,20 @@ Atur di `.env`:
 
 ---
 
+### M. Gelombang 7 — Operasional: Retensi Log, Health Check & Restore Terenkripsi
+
+| Variabel `.env` | Default | Penjelasan |
+|---|---|---|
+| `LOG_RETENTION_DAYS` | `90` | Hapus audit log lebih tua dari N hari (`0` = nonaktif) |
+| `LOG_RETENTION_MIN_KEEP` | `2000` | Selalu simpan minimal N entri terbaru |
+| `DB_PATH` / `BACKUP_DIR` / `LOG_DIR` | `./database/cipismp.db` dkk | Lokasi file runtime (di-gitignore) |
+| `DB_DRIVER` | otomatis | Paksa `better-sqlite3` atau `sql.js` |
+| `PORT` | `3000` | Alias port panel (`PANEL_PORT` lebih diutamakan) |
+
+1. **Retensi audit log**: cron harian 03:10 WIB memangkas `logs` + `audit_chain` secara berpasangan, jadi rantai audit tetap konsisten. Hash entri terakhir yang dipangkas disimpan sebagai *anchor* (`security.audit_anchor`) dan dipakai `verifyChain()` sebagai titik awal — penghapusan/pemalsuan tetap terdeteksi. Bisa dijalankan manual dari panel **Audit & Access → Bersihkan Log Lama** (pratinjau dulu, baru konfirmasi) atau `POST /api/logs/prune` dengan `{ "dryRun": true }` untuk melihat jumlah yang akan dihapus.
+2. **Health check publik `GET /healthz`**: tanpa sesi, mengembalikan `{ ok, service, version, uptimeSec, db, wa, time }` — tidak ada username/path. Cocok untuk UptimeRobot/PM2 health check. Dibatasi 60 permintaan/menit per IP dan tetap menghormati `PANEL_IP_ALLOWLIST`. Balasan `503` bila database bermasalah.
+3. **Restore backup terenkripsi**: panel sekarang menampilkan snapshot `.db.enc` (badge **ENC**), bisa diunduh, dan **bisa direstore**. Saat restore, file didekripsi ke temp dengan `BACKUP_ENCRYPT_KEY`, header SQLite divalidasi, lalu dipakai; file temp selalu dibersihkan. Kunci salah → ditolak dengan alasan `decrypt_failed`. Rotasi backup menghitung plaintext + `.enc` sebagai satu snapshot supaya tidak ada file yatim.
+
 ## 11. Daftar Command Lengkap (Fase 1 s/d Fase 11 — 109 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
