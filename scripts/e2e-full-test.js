@@ -36,7 +36,7 @@ const {
 } = require('../index');
 
 async function runE2E() {
-  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (109 Command) ❖');
+  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (112 Command) ❖');
 
   fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   config.paths.databaseDir = '/tmp/cipismp-e2e/db';
@@ -379,7 +379,7 @@ async function runE2E() {
     console.log('│ ✅ Fase 5 (7/7 command Giveaway, Event WIB, Tiket, TopServer & Quest) LULUS');
 
     // ===================================================================
-    // FASE 6 — GACHA WAIFU, PET VIRTUAL, TOKO PROFIL, ULTAH & 6 GAME FUN (11 Command)
+    // FASE 6 — GACHA WAIFU, PET VIRTUAL, TOKO PROFIL, ULTAH & 9 GAME FUN (14 Command)
     // ===================================================================
     await dispatchCmd('.gacha 1');
     await dispatchCmd('.gacha 10');
@@ -417,7 +417,87 @@ async function runE2E() {
     await dispatchCmd('.quotes');
     await dispatchCmd('.suit batu 100');
     await dispatchCmd('.slot 100');
-    console.log('│ ✅ Fase 6 (11/11 command Gacha, Pet, Toko, Ultah & 6 Game Fun) LULUS');
+
+    // Gelombang 8 — Duel PvP escrow: koin baru dipotong setelah diterima
+    const games = require('../lib/games');
+    const duelBalBefore = {
+      owner: getDb().get('SELECT balance FROM economy WHERE jid = ?', [ownerJid]).balance,
+      member: getDb().get('SELECT balance FROM economy WHERE jid = ?', [memberJid]).balance,
+    };
+    await dispatchCmd(`.duel ${memberJid.split('@')[0]} 500`, { mentions: [memberJid] });
+    const duelRow = getDb().get('SELECT * FROM duels WHERE chat_jid = ? ORDER BY id DESC LIMIT 1', [groupJid]);
+    assert(duelRow && duelRow.status === 'pending', 'Duel wajib dibuat berstatus pending');
+    assert.strictEqual(
+      getDb().get('SELECT balance FROM economy WHERE jid = ?', [ownerJid]).balance,
+      duelBalBefore.owner,
+      'Koin penantang tidak boleh dipotong sebelum duel diterima'
+    );
+    await dispatchCmd('.duel terima', { sender: memberJid });
+    const activeDuel = getDb().get('SELECT * FROM duels WHERE id = ?', [duelRow.id]);
+    assert.strictEqual(activeDuel.status, 'active', 'Duel wajib aktif setelah diterima');
+    assert.strictEqual(
+      Number(activeDuel.pot),
+      1000,
+      'Pot wajib berisi 2x taruhan setelah kedua pemain di-escrow'
+    );
+    const duelOwnerAfterEscrow = getDb().get('SELECT balance FROM economy WHERE jid = ?', [ownerJid]).balance;
+    const duelMemberAfterEscrow = getDb().get('SELECT balance FROM economy WHERE jid = ?', [memberJid]).balance;
+    assert.strictEqual(duelOwnerAfterEscrow, duelBalBefore.owner - 500);
+    assert.strictEqual(duelMemberAfterEscrow, duelBalBefore.member - 500);
+    await handleIncomingMessage(mockSock, {
+      key: { remoteJid: groupJid, participant: memberJid, fromMe: false, id: `IN-${msgSeq++}` },
+      pushName: 'SakuraChan',
+      message: { conversation: String(activeDuel.answer) },
+    });
+    const settledDuel = getDb().get('SELECT * FROM duels WHERE id = ?', [duelRow.id]);
+    assert.strictEqual(settledDuel.status, 'finished', 'Duel wajib selesai setelah jawaban benar');
+    assert.strictEqual(settledDuel.winner_jid, memberJid, 'Penjawab benar pertama wajib menang');
+    assert.strictEqual(
+      getDb().get('SELECT balance FROM economy WHERE jid = ?', [memberJid]).balance,
+      duelMemberAfterEscrow + 1000,
+      'Pemenang duel wajib menerima seluruh pot'
+    );
+
+    // Gelombang 8 — Tebak Kata: jawaban lewat pesan biasa (tanpa prefix)
+    await dispatchCmd('.tebakkata', { sender: memberJid });
+    const wordleRow = getDb().get('SELECT * FROM wordle_games WHERE chat_jid = ? ORDER BY id DESC LIMIT 1', [groupJid]);
+    assert(wordleRow && wordleRow.status === 'playing', 'Sesi tebak kata wajib dimulai');
+    await handleIncomingMessage(mockSock, {
+      key: { remoteJid: groupJid, participant: memberJid, fromMe: false, id: `IN-${msgSeq++}` },
+      pushName: 'SakuraChan',
+      message: { conversation: wordleRow.word },
+    });
+    const solvedWordle = getDb().get('SELECT * FROM wordle_games WHERE id = ?', [wordleRow.id]);
+    assert.strictEqual(solvedWordle.status, 'solved', 'Tebakan tepat wajib menyelesaikan permainan');
+
+    // Gelombang 8 — Turnamen tebak kata: peserta kedua didaftarkan via API,
+    // lalu seluruh subcommand diuji lewat command (owner bebas cooldown).
+    await dispatchCmd('.turnamen buat 200 5');
+    const turnRow = getDb().get('SELECT * FROM tournaments WHERE chat_jid = ? ORDER BY id DESC LIMIT 1', [groupJid]);
+    assert(turnRow && turnRow.status === 'open', 'Turnamen wajib terbuka');
+    const joinedMember = games.joinTournament({ chatJid: groupJid, playerJid: memberJid, playerName: 'SakuraChan' });
+    assert(joinedMember.ok, 'Peserta kedua wajib bisa bergabung');
+    await dispatchCmd('.turnamen main');
+    const memberWordRes = games.startTournamentWord({ chatJid: groupJid, playerJid: memberJid });
+    assert(memberWordRes.ok, 'Kata peserta kedua wajib dibagikan');
+    const ownerTourWord = getDb().get(
+      'SELECT word FROM tournament_entries WHERE tournament_id = ? AND jid = ?',
+      [turnRow.id, ownerJid]
+    ).word;
+    await dispatchCmd(`.turnamen tebak ${ownerTourWord}`);
+    await dispatchCmd('.turnamen papan');
+    await dispatchCmd('.turnamen selesai');
+    const settledTurn = getDb().get('SELECT * FROM tournaments WHERE id = ?', [turnRow.id]);
+    assert.strictEqual(settledTurn.status, 'finished', 'Turnamen wajib selesai setelah ditutup');
+    const prizes = JSON.parse(settledTurn.prizes_json || '[]');
+    assert.strictEqual(prizes.length, 2, 'Pot turnamen wajib dibagi ke dua juara');
+    assert.strictEqual(
+      prizes.reduce((sum, p) => sum + Number(p.amount || 0), 0),
+      400,
+      'Total hadiah wajib sama dengan pot (2 x biaya masuk)'
+    );
+    games.stopGames();
+    console.log('│ ✅ Fase 6 (14/14 command Gacha, Pet, Toko, Ultah & 9 Game Fun) LULUS');
 
     // ===================================================================
     // FASE 7 — MANAJEMEN OWNER LENGKAP, SAKURA VIP, SANDBOX EVAL & LOGS (13 Command)
@@ -537,7 +617,7 @@ async function runE2E() {
     console.log('│ ✅ Fase 11 (3/3 command Lockdown, Security Audit & Audit Chain) LULUS');
 
     // ===================================================================
-    // VERIFIKASI 100% CAKUPAN SELURUH 109 COMMAND UTAMA
+    // VERIFIKASI 100% CAKUPAN SELURUH 112 COMMAND UTAMA
     // ===================================================================
     const allRegisteredNames = [...commands.keys()];
     const missed = allRegisteredNames.filter((n) => !executedCmdSet.has(n));

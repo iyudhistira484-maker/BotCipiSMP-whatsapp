@@ -1131,6 +1131,7 @@ function loadFeatureModules() {
     'attendance.js',
     'community-goals.js',
     'broadcast-schedule.js',
+    'games.js',
   ];
 
   for (const fileName of optionalModules) {
