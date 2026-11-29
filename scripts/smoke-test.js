@@ -2159,7 +2159,15 @@ async function run() {
     '    return null;',
     '  }',
     '}',
+    'function cabang() {',
+    "  if ((('aBcD') === ('aBcD'))) {",
+    "    console.log('CABANG-ASYIK');",
+    '  } else {',
+    "    console.log('CABANG-MATI');",
+    '  }',
+    '}',
     'guard();',
+    'cabang();',
     'banner();',
   ].join('\n');
 
@@ -2181,6 +2189,14 @@ async function run() {
   assert(
     decodedFlat.result.includes('banner();') && !decodedFlat.result.includes('guard();'),
     'Fungsi asli yang dipakai wajib tetap ada, sisa pemanggilan guard wajib ikut terhapus'
+  );
+  assert(
+    decodedFlat.result.includes('CABANG-ASYIK') && !decodedFlat.result.includes('CABANG-MATI'),
+    `Opaque predicate wajib dinilai konstan & cabang mati dibuang:\n${decodedFlat.result}`
+  );
+  assert(
+    !decodedFlat.result.includes("=== ('aBcD')") && !decodedFlat.result.includes("!== ('aBcD')"),
+    `Perbandingan literal string wajib disederhanakan:\n${decodedFlat.result}`
   );
 
   // 40. Uji Kontrol VPS & Terminal (.vps, .sh, $ shortcut) — Ketat Khusus Owner!
