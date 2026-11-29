@@ -370,6 +370,63 @@ const config = {
     weeklyCron: process.env.WEEKLY_REPORT_CRON || '0 8 * * 1', // Senin 08:00 WIB
   },
 
+  // Peringatan bertingkat (warn) + mute terkelola
+  warn: {
+    muteThreshold: Math.max(1, Number(process.env.WARN_MUTE_THRESHOLD || 3)),
+    muteHours: Math.max(1, Number(process.env.WARN_MUTE_HOURS || 6)),
+    kickThreshold: Math.max(0, Number(process.env.WARN_KICK_THRESHOLD || 0)), // 0 = nonaktif
+    expiryDays: Math.max(1, Number(process.env.WARN_EXPIRY_DAYS || 30)),
+  },
+
+  // Anti-raid: deteksi lonjakan member join per grup
+  raidGuard: {
+    enabled: parseBool(process.env.RAID_GUARD_ENABLED, true),
+    windowSec: Math.max(10, Number(process.env.RAID_WINDOW_SEC || 90)),
+    threshold: Math.max(3, Number(process.env.RAID_JOIN_THRESHOLD || 8)),
+    autoKick: parseBool(process.env.RAID_AUTO_KICK, false),
+    notifyOwner: parseBool(process.env.RAID_NOTIFY, true),
+    cooldownMs: Math.max(60000, Number(process.env.RAID_COOLDOWN_MS || 10 * 60 * 1000)),
+  },
+
+  // Auto-responder FAQ berbasis kata kunci
+  faq: {
+    enabled: parseBool(process.env.FAQ_ENABLED, true),
+    cooldownMs: Math.max(5000, Number(process.env.FAQ_COOLDOWN_MS || 60000)),
+    maxAnswersPerMessage: 1,
+    minKeywordLength: Math.max(3, Number(process.env.FAQ_MIN_KEYWORD || 3)),
+  },
+
+  // Voucher / kode promo
+  voucher: {
+    enabled: parseBool(process.env.VOUCHER_ENABLED, true),
+    codePrefix: process.env.VOUCHER_PREFIX || 'CP',
+    defaultQuota: Math.max(1, Number(process.env.VOUCHER_DEFAULT_QUOTA || 10)),
+    maxCoins: Math.max(1, Number(process.env.VOUCHER_MAX_COINS || 100000)),
+  },
+
+  // Referral / undang teman
+  referral: {
+    enabled: parseBool(process.env.REFERRAL_ENABLED, true),
+    inviterBonus: Math.max(0, Number(process.env.REFERRAL_INVITER_BONUS || 1500)),
+    invitedBonus: Math.max(0, Number(process.env.REFERRAL_INVITED_BONUS || 750)),
+    newAccountDays: Math.max(1, Number(process.env.REFERRAL_NEW_ACCOUNT_DAYS || 7)),
+  },
+
+  // Statistik pemakaian command
+  commandStats: {
+    enabled: parseBool(process.env.COMMAND_STATS_ENABLED, true),
+    retentionDays: Math.max(7, Number(process.env.COMMAND_STATS_RETENTION_DAYS || 90)),
+  },
+
+  // Backup cloud (Google Drive via rclone)
+  cloudBackup: {
+    enabled: parseBool(process.env.BACKUP_CLOUD_ENABLED, false),
+    remote: process.env.BACKUP_CLOUD_REMOTE || '', // contoh: gdrive:CipiSMP-Backup
+    rcloneBin: process.env.RCLONE_BIN || 'rclone',
+    timeoutMs: Number(process.env.BACKUP_CLOUD_TIMEOUT_MS || 120000),
+    uploadAfterBackup: parseBool(process.env.BACKUP_CLOUD_AUTO, true),
+  },
+
   // Cipi Panel (Web Control Dashboard bergaya Pterodactyl)
   panel: {
     enabled: parseBool(process.env.PANEL_ENABLED, true),

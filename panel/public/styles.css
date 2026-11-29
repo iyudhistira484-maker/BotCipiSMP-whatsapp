@@ -2788,6 +2788,63 @@ svg.icon-sm {
 }
 
 /* Accessibility: Reduced Motion */
+/* ─── Gelombang 4: Health Check, Statistik Command, Cloud Backup & Anti-Raid ─── */
+.command-bars {
+  display: flex;
+  align-items: flex-end;
+  gap: 6px;
+  height: 108px;
+  padding: 6px 2px 0;
+}
+
+.command-bar-col {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+  height: 100%;
+}
+
+.command-bar {
+  width: 100%;
+  border-radius: 6px 6px 2px 2px;
+  background: var(--accent, #8b5cf6);
+  opacity: 0.85;
+  min-height: 3px;
+  transition: height 0.25s ease;
+}
+
+.command-bar-label {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 10px;
+  color: var(--text-muted, #8b8b99);
+  line-height: 1;
+}
+
+.empty-cell {
+  text-align: center;
+  color: var(--text-muted, #8b8b99);
+  font-size: 12px;
+  padding: 14px 6px;
+}
+
+.ellipsis {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+#doctorList .kv-val,
+#moderationSummaryKv .kv-val,
+#raidGuardKv .kv-val {
+  text-align: right;
+  word-break: break-word;
+}
+
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,

@@ -267,17 +267,53 @@ Atur di `.env`:
 7. **Backup otomatis + restore 1 klik**: snapshot harian 00:05 WIB (retensi 7) sudah aktif; kini ada tombol **Restore** per file di *Storage* — wajib konfirmasi, membuat backup `pre-restore`, mengganti DB secara atomik, lalu memuat ulang bot.
 8. **Raport mingguan**: ringkasan member, ekonomi, quest, tiket + rating, status whitelist/insiden, dan backup dikirim ke Owner tiap Senin 08:00 WIB; bisa dipicu manual dari panel (*Runtime → Weekly Report → Send Now*).
 
+### I. Gelombang 4 — Moderasi, Auto-Responder, Ekonomi Komunitas & Observability
+
+| Variabel `.env` | Default | Penjelasan |
+|---|---|---|
+| `WARN_MUTE_THRESHOLD` | `3` | Jumlah warn sebelum member otomatis di-mute |
+| `WARN_MUTE_HOURS` | `6` | Durasi mute otomatis (jam) |
+| `WARN_KICK_THRESHOLD` | `0` | `>0` = auto-kick setelah N warn (0 = hanya mute) |
+| `WARN_EXPIRY_DAYS` | `30` | Warn lama otomatis kedaluwarsa |
+| `RAID_GUARD_ENABLED` | `true` | Deteksi lonjakan member join |
+| `RAID_JOIN_THRESHOLD` | `8` | Jumlah join pemicu anti-raid |
+| `RAID_WINDOW_SEC` | `90` | Jendela waktu penghitungan join |
+| `RAID_AUTO_KICK` | `false` | `true` = keluarkan otomatis peserta raid |
+| `FAQ_ENABLED` | `true` | Auto-responder FAQ grup |
+| `FAQ_COOLDOWN_MS` | `60000` | Jeda minimal balasan FAQ per user per grup |
+| `VOUCHER_ENABLED` | `true` | Izinkan penukaran voucher |
+| `VOUCHER_MAX_COINS` | `100000` | Batas maksimal koin per voucher |
+| `REFERRAL_ENABLED` | `true` | Program undang teman |
+| `REFERRAL_INVITER_BONUS` | `1500` | Bonus koin pengundang |
+| `REFERRAL_INVITED_BONUS` | `750` | Bonus koin pemakai kode |
+| `REFERRAL_NEW_ACCOUNT_DAYS` | `7` | Kode hanya untuk akun baru |
+| `COMMAND_STATS_ENABLED` | `true` | Pencatatan statistik command harian (WIB) |
+| `BACKUP_CLOUD_ENABLED` | `false` | Upload backup ke cloud via rclone |
+| `BACKUP_CLOUD_REMOTE` | *(kosong)* | Contoh: `gdrive:CipiSMP-Backup` |
+| `RCLONE_BIN` | `rclone` | Path binary rclone di VPS |
+
+1. **Warn bertingkat + auto-mute**: `.warn @member alasan` mencatat peringatan; saat ambang tercapai member otomatis di-mute dan **semua pesannya dihapus bot** (admin & Owner kebal). `.warnlist` melihat daftar, `.unwarn` mencabut. Warn kedaluwarsa otomatis & dibersihkan tiap 6 jam.
+2. **Anti-raid join guard**: bila ≥8 akun masuk dalam 90 detik, bot mencatat insiden, mengirim alert ke Owner, dan (opsional) mengeluarkan akun tersebut. Riwayatnya tampil di panel *Security & 2FA → Anti-Raid Guard Events*.
+3. **Auto-responder FAQ**: admin menyimpan `.faq tambah ip server, alamat server | play.cipismp.id`. Bot menjawab otomatis saat kata kunci muncul (1x per user per menit, tanpa membajak pesan command). `.faq daftar` / `.faq hapus <id>` / `.faq statistik`.
+4. **Voucher Sakura Coin**: Owner membuat `.voucher buat 1000 20 48 promo` (koin, kuota, jam opsional), member menukar `.redeem CP-XXXXXX`. Kuota, masa berlaku, dan klaim ganda divalidasi ketat.
+5. **Referral / undang teman**: `.ajak` memberi kode unik 6 karakter; teman baru memakai `.pakai <kode>` → dua pihak dapat bonus. `.ajak top` menampilkan pengundang terbanyak.
+6. **Statistik command + halaman publik `/status`**: setiap command sukses dicatat per hari WIB; panel menampilkan grafik 14 hari & Top Command, sedangkan `/status` bisa dibagikan ke member tanpa login (uptime, member, akun MC, insiden, backup, grafik pemakaian).
+7. **Cloud backup (Google Drive)**: dengan `BACKUP_CLOUD_ENABLED=true` dan `rclone` terpasang (`rclone config` → remote `gdrive`), setiap snapshot harian ikut diunggah ke `BACKUP_CLOUD_REMOTE`. Tombol **Upload Backup Terbaru** dan riwayat upload ada di panel *Storage*.
+8. **`.doctor` diagnostik**: 11 pemeriksaan (integritas SQLite, ukuran WAL, sisa disk, kesegaran backup, cloud, sesi WA, Pterodactyl, RCON, watchdog, 2FA, registry command) dengan status OK/peringatan/gagal — juga tersedia sebagai kartu *Health Check* di panel *Runtime*.
+
 ---
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 7 — 90 Command Utama)
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 8 — 98 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
 | **Info** | `.menu` (`all` / `<kategori>`), `.ping`, `.profil`, `.vip`, `.owner` | Kartu menu utama, status respon & RAM, kartu profil kustom, cek masa aktif Sakura VIP, & vCard Owner |
 | **Grup** | `.welcome` (`on`/`off`/`setjoin`/`setleave`/`test`) | Kartu sambutan & perpisahan member bergambar |
 | **Grup** | `.antilink` (`on`/`off`), `.antispam` (`on`/`off`), `.mute` (`on`/`off`) | Sensor tautan luar otomatis, pelindung banjir pesan, & bisukan bot di grup |
+| **Grup** | `.warn` (`list`), `.unwarn`, `.faq` (`tambah`/`hapus`/`statistik`) | Peringatan bertingkat + auto-mute, & auto-responder FAQ berbasis kata kunci |
 | **Grup** | `.tagall`, `.hidetag`, `.kick`, `.promote`, `.demote`, `.buka`, `.tutup` | Panggil member, pengumuman tersembunyi, moderasi member & buka/tutup grup |
 | **Ekonomi & Level** | `.saldo`, `.daily`, `.weekly`, `.kerja`, `.transfer`, `.leaderboard` (`saldo`/`level`), `.level` | Dompet Sakura Coin, klaim beruntun, kerja kawaii, transfer koin, kartu Top 10 & progres XP otomatis |
+| **Ekonomi & Level** | `.redeem`, `.ajak` (`top`), `.pakai` | Tukar voucher, program undang teman (kode unik), & bonus koin pemula |
 | **Tools** | `.sticker` (`.s` / `.s crop` / `.s Pack \| Author`), `.toimg` | Pembuat stiker foto & video/GIF ber-EXIF serta pengubah stiker menjadi PNG |
 | **Tools** | `.tiktok` (`.tt`), `.ig`, `.yt` / `.ytmp3`, `.dl` | Downloader TikTok tanpa WM, Reels/Post IG, YouTube MP4/MP3 & auto-router dengan fallback API + info sisa limit |
 | **Minecraft & AI** | `.server` (`.mc` / `.ip`), `.ai` (`.tanya`) | Kartu status server Minecraft (Java + Geyser Bedrock) via `mcsrvstat` & chat AI multi-provider berlimit harian |
@@ -291,7 +327,7 @@ Atur di `.env`:
 | **Owner** | `.bc`, `.bcmc`, `.bcdc`, `.bcall`, `.ya`, `.batal` | Broadcast ke WA / Minecraft / Discord / Semua dengan preview, konfirmasi 30 detik & cooldown 60 detik |
 | **Owner** | `.bridge`, `.start`, `.stop`, `.restart`, `.backup`, `.console`, `.backupdb` | Kelola bridge 2 arah + privasi, kontrol power & backup Pterodactyl, console ber-whitelist aman, & backup DB |
 | **Owner** | `.ban`, `.unban`, `.banlist`, `.self`, `.public`, `.maintenance` | Blokir/pulihkan user, daftar ban, kontrol Mode Self/Public, & Mode Maintenance berpesan kustom |
-| **Owner** | `.addprem`, `.delprem`, `.listprem`, `.restartbot` (`.reload`), `.eval`, `.logs`, `.whitelist` (`status`/`sync`/`cek`/`hapus`) | Kelola Sakura VIP berdurasi, hot-reload command / restart proses bot, sandbox `.eval` aman, & panel diagnostik 24/7 |
+| **Owner** | `.voucher` (`buat`/`daftar`/`hapus`), `.doctor` (`.health`), `.addprem`, `.delprem`, `.listprem`, `.restartbot` (`.reload`), `.eval`, `.logs`, `.whitelist` (`status`/`sync`/`cek`/`hapus`) | Kelola Sakura VIP berdurasi, hot-reload command / restart proses bot, sandbox `.eval` aman, & panel diagnostik 24/7 |
 
 ---
 
@@ -302,7 +338,7 @@ Atur di `.env`:
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (90 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets`, `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal), serta `Audit & Access` (`HMAC-SHA256` session + rate-limiter).
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (90 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets`, `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid), serta `Audit & Access` (`HMAC-SHA256` session + rate-limiter) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, dan halaman publik `/status`.
 
 ### Cara Menjalankan Cipi Panel
 ```bash

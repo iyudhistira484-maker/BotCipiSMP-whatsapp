@@ -2442,24 +2442,167 @@ async function run() {
   assert(!rejectedRestore.ok, 'Path traversal pada restore wajib ditolak');
   assert(listBackups().length >= 1, 'Daftar backup wajib terbaca');
 
+
+  // 42. Gelombang 4 — Warn, Anti-Raid, FAQ, Voucher, Referral, Statistik, Cloud Backup & Doctor.
+  const warnMod = require('../lib/warn');
+  const raidGuard = require('../lib/raid-guard');
+  const faqMod = require('../lib/faq');
+  const voucherMod = require('../lib/voucher');
+  const referralMod = require('../lib/referral');
+  const commandStats = require('../lib/command-stats');
+  const cloudBackup = require('../lib/cloud-backup');
+  const doctorMod = require('../lib/doctor');
+  const publicStatus = require('../lib/public-status');
+
+  // a) Warn bertingkat + mute otomatis + pembersihan
+  const warnGroup = '120363000000001@g.us';
+  const warnTarget = '628900009999@s.whatsapp.net';
+  const w1 = warnMod.addWarning({ groupJid: warnGroup, targetJid: warnTarget, actorJid: config.ownerNumbers[0], reason: 'spam link' });
+  assert.strictEqual(w1.count, 1, 'Warn pertama wajib tercatat sebagai hitungan 1');
+  assert.strictEqual(w1.action, 'none', 'Warn di bawah ambang tidak boleh memicu mute');
+  warnMod.addWarning({ groupJid: warnGroup, targetJid: warnTarget, actorJid: config.ownerNumbers[0], reason: 'spam lagi' });
+  const w3 = warnMod.addWarning({ groupJid: warnGroup, targetJid: warnTarget, actorJid: config.ownerNumbers[0], reason: 'spam ketiga' });
+  assert.strictEqual(w3.count, config.warn.muteThreshold, 'Hitungan warn wajib mencapai ambang config');
+  assert.strictEqual(w3.action, 'mute', 'Ambang warn wajib memicu auto-mute');
+  assert(warnMod.isMuted(warnGroup, warnTarget), 'Member wajib berstatus mute setelah ambang tercapai');
+  const muteState = warnMod.getMuteState(warnGroup, warnTarget);
+  assert(muteState.remainingMs > 0 && muteState.remainingMs <= config.warn.muteHours * 3600 * 1000, 'Durasi mute wajib sesuai config');
+  const summaryWarn = warnMod.getWarnSummary(warnGroup);
+  assert(summaryWarn.total === 3 && summaryWarn.members === 1 && summaryWarn.muted === 1, 'Ringkasan warn grup wajib akurat');
+  const clearedWarn = warnMod.clearWarnings({ groupJid: warnGroup, targetJid: warnTarget });
+  assert.strictEqual(clearedWarn.cleared, 3, 'Semua warn aktif wajib bisa dicabut');
+  assert(!warnMod.isMuted(warnGroup, warnTarget), 'Mencabut warn wajib ikut melepas mute');
+  const muteManual = warnMod.muteMember({ groupJid: warnGroup, targetJid: warnTarget, hours: 1, reason: 'uji manual' });
+  assert(muteManual.ok && warnMod.isMuted(warnGroup, warnTarget), 'Mute manual wajib berfungsi');
+  assert(warnMod.unmuteMember({ groupJid: warnGroup, targetJid: warnTarget }).removed, 'Unmute manual wajib mencabut mute');
+  assert(warnMod.purgeExpired({ warnDays: 0 }).expiredWarnings >= 0, 'Purge warn kedaluwarsa wajib berjalan tanpa error');
+
+  // b) Anti-raid join guard
+  const raidGroup = '120363000000002@g.us';
+  const raidSingle = await raidGuard.recordJoins({ groupJid: raidGroup, participants: ['6281@s.whatsapp.net'], notify: false });
+  assert.strictEqual(raidSingle.triggered, false);
+  const raidBurst = Array.from({ length: config.raidGuard.threshold }, (_, i) => `62877700${i}@s.whatsapp.net`);
+  const raidRes = await raidGuard.recordJoins({ groupJid: raidGroup, participants: raidBurst, notify: false });
+  assert(raidRes.triggered, 'Lonjakan join melebihi ambang wajib memicu anti-raid');
+  assert(raidRes.joins >= config.raidGuard.threshold, 'Jumlah join terdeteksi wajib sesuai');
+  assert(raidGuard.listRaidEvents(5).length >= 1, 'Insiden raid wajib tercatat di DB');
+  assert(raidGuard.getRaidStatus(raidGroup).threshold === config.raidGuard.threshold, 'Status raid wajib melaporkan ambang');
+  const raidCooldown = await raidGuard.recordJoins({ groupJid: raidGroup, participants: raidBurst, notify: false });
+  assert(!raidCooldown.triggered, 'Anti-raid wajib menghormati cooldown antar alert');
+
+  // c) FAQ auto-responder
+  const faqGroup = '120363000000003@g.us';
+  const faqAdd = faqMod.addFaq({ groupJid: faqGroup, keywords: 'ip server, alamat server', answer: 'play.cipismp.id:25565', createdBy: config.ownerNumbers[0] });
+  assert(faqAdd.ok && faqAdd.id > 0, 'FAQ baru wajib tersimpan');
+  const faqHit = faqMod.findAnswer({ groupJid: faqGroup, text: 'kak minta alamat server dong' });
+  assert(faqHit && faqHit.answer === 'play.cipismp.id:25565', 'FAQ wajib cocok dengan variasi kata kunci');
+  assert.strictEqual(faqMod.findAnswer({ groupJid: faqGroup, text: 'halo semua apa kabar' }), null, 'Pesan tanpa kata kunci tidak boleh dijawab');
+  assert.strictEqual(faqMod.findAnswer({ groupJid: '999@g.us', text: 'alamat server?' }), null, 'FAQ grup lain tidak boleh bocor ke grup berbeda');
+  const faqGlobal = faqMod.addFaq({ groupJid: '*', keywords: 'donasi, top up', answer: 'Ketik .owner untuk info donasi', createdBy: config.ownerNumbers[0] });
+  assert.strictEqual(faqMod.findAnswer({ groupJid: '999@g.us', text: 'cara donasi gimana?' })?.answer, 'Ketik .owner untuk info donasi', 'FAQ global (*) wajib berlaku di semua grup');
+  faqMod.removeFaq(faqGlobal.id);
+  assert(faqMod.getFaqStats().hits >= 1, 'Statistik hit FAQ wajib bertambah');
+  assert(faqMod.isOnCooldown(faqGroup, '628111@s.whatsapp.net').onCooldown === false, 'Pesan pertama tidak boleh kena cooldown');
+  assert(faqMod.isOnCooldown(faqGroup, '628111@s.whatsapp.net').onCooldown === true, 'Pesan kedua dalam jendela wajib kena cooldown');
+  assert(faqMod.removeFaq(faqAdd.id).ok, 'FAQ wajib bisa dihapus');
+
+  // d) Voucher & redeem
+  const voucherNew = voucherMod.createVoucher({ coins: 750, quota: 2, createdBy: config.ownerNumbers[0], note: 'uji smoke' });
+  assert(voucherNew.ok && /^CP-[A-Z0-9]{6}$/.test(voucherNew.code), 'Kode voucher wajib berformat CP-XXXXXX');
+  const redeem1 = voucherMod.redeemVoucher({ code: voucherNew.code, jid: '628900009999@s.whatsapp.net' });
+  assert(redeem1.ok && redeem1.coins === 750, 'Voucher wajib bisa ditukar sesuai nominal');
+  assert.strictEqual(voucherMod.redeemVoucher({ code: voucherNew.code, jid: '628900009999@s.whatsapp.net' }).reason, 'already_claimed', 'Klaim ganda wajib ditolak');
+  assert(voucherMod.redeemVoucher({ code: voucherNew.code, jid: '628900001111@s.whatsapp.net' }).ok, 'Kuota kedua wajib bisa dipakai akun lain');
+  assert.strictEqual(voucherMod.redeemVoucher({ code: voucherNew.code, jid: '628900002222@s.whatsapp.net' }).reason, 'quota_full', 'Kuota habis wajib ditolak');
+  assert.strictEqual(voucherMod.redeemVoucher({ code: 'CP-TIDAKADA', jid: '628900003333@s.whatsapp.net' }).reason, 'not_found', 'Kode tidak dikenal wajib ditolak');
+  assert(voucherMod.getVoucherStats().claimed >= 2, 'Statistik voucher wajib mencatat klaim');
+  assert(voucherMod.deleteVoucher(voucherNew.code).ok, 'Voucher wajib bisa dihapus Owner');
+
+  // e) Referral
+  const inviter = '628900005555@s.whatsapp.net';
+  ensureUser(inviter, 'Pengundang');
+  const refCode = referralMod.getOrCreateCode(inviter);
+  assert(refCode.ok && /^[A-Z0-9]{6}$/.test(refCode.code), 'Kode referral wajib 6 karakter');
+  assert.strictEqual(referralMod.getOrCreateCode(inviter).code, refCode.code, 'Kode referral wajib stabil untuk user yang sama');
+  const invited = '628900006666@s.whatsapp.net';
+  ensureUser(invited, 'TemanBaru');
+  const refClaim = referralMod.claimReferral({ code: refCode.code, invitedJid: invited, pushName: 'TemanBaru' });
+  assert(refClaim.ok && refClaim.bonusInviter === config.referral.inviterBonus, 'Klaim referral wajib memberi bonus sesuai config');
+  assert.strictEqual(referralMod.claimReferral({ code: refCode.code, invitedJid: invited }).reason, 'already_referred', 'Klaim referral ganda wajib ditolak');
+  assert.strictEqual(referralMod.claimReferral({ code: refCode.code, invitedJid: inviter }).reason, 'self_referral', 'Self-referral wajib ditolak');
+  const refStats = referralMod.getReferralStats(inviter);
+  assert(refStats.invited >= 1 && refStats.earned >= config.referral.inviterBonus, 'Statistik referral wajib mencatat undangan');
+  assert(referralMod.getTopReferrers(3).some((r) => r.jid === inviter), 'Leaderboard referral wajib memuat pengundang');
+
+  // f) Statistik command
+  commandStats.recordCommand('menu');
+  commandStats.recordCommand('menu');
+  commandStats.recordCommand('ping');
+  const statsSummary = commandStats.getStatsSummary();
+  assert(statsSummary.today >= 3, 'Statistik hari ini wajib mencatat pemakaian');
+  assert(commandStats.getTopCommands(5).some((r) => r.command === 'menu' && Number(r.count) >= 2), 'Command terpopuler wajib terhitung');
+  assert.strictEqual(commandStats.getDailySeries(7).length, 7, 'Seri harian wajib 7 titik');
+  assert(commandStats.purgeOldStats().cutoff, 'Purge statistik lama wajib mengembalikan cutoff');
+
+  // g) Cloud backup (rclone) — simulasi runner
+  const cloudFile = (await createBackup('smoke-cloud')).fileName;
+  const realEnabled = config.cloudBackup.enabled;
+  const realRemote = config.cloudBackup.remote;
+  config.cloudBackup.enabled = true;
+  config.cloudBackup.remote = 'gdrive:CipiSMP-Backup';
+  const realDryRun = config.dryRun;
+  config.dryRun = true;
+  const dryUpload = await cloudBackup.uploadBackup(cloudFile);
+  assert(dryUpload.ok && dryUpload.simulated, 'DRY_RUN wajib membuat upload cloud tersimulasi');
+  config.dryRun = realDryRun;
+  assert(cloudBackup.getCloudStatus().simulated >= 1, 'Riwayat upload cloud (simulasi) wajib tercatat');
+  const fakeUpload = await cloudBackup.uploadBackup(cloudFile, {
+    runner: async (args) => {
+      assert(args[0] === 'copyto' && String(args[2]).startsWith('gdrive:CipiSMP-Backup/'), 'Perintah rclone wajib copyto ke remote');
+      return { ok: true, stdout: 'Transferred: 220 KB' };
+    },
+  });
+  assert(fakeUpload.ok && !fakeUpload.simulated, 'Upload nyata (runner palsu) wajib sukses & tercatat');
+  const failedUpload = await cloudBackup.uploadBackup(cloudFile, { runner: async () => ({ ok: false, error: 'rclone: auth expired' }) });
+  assert(!failedUpload.ok, 'Kegagalan rclone wajib dilaporkan gagal');
+  assert.strictEqual((await cloudBackup.uploadBackup('tidak-ada.db')).reason, 'file_not_found', 'File hilang wajib ditolak');
+  assert((await cloudBackup.uploadLatestBackup({ runner: async () => ({ ok: true }) })).ok, 'Upload backup terbaru wajib memilih file terbaru');
+  config.cloudBackup.enabled = realEnabled;
+  config.cloudBackup.remote = realRemote;
+
+  // h) Doctor + status publik
+  const doctorReport = doctorMod.runDoctor({ commandCount: commands.size });
+  assert(doctorReport.total >= 10 && Array.isArray(doctorReport.checks), 'Doctor wajib menjalankan seluruh pemeriksaan');
+  assert(doctorReport.checks.some((c) => c.id === 'db_integrity' && c.status === 'ok'), 'Integritas SQLite wajib OK');
+  assert(doctorReport.checks.some((c) => c.id === 'backup'), 'Doctor wajib memeriksa kesegaran backup');
+  assert(doctorMod.formatDoctorReport(doctorReport).includes('Status :'), 'Format laporan doctor wajib valid');
+
+  const statusSnapshot = publicStatus.buildPublicStatus({ commandCount: commands.size, waStatus: 'connected' });
+  assert(statusSnapshot.bot.commands === commands.size, 'Status publik wajib memuat jumlah command');
+  assert(typeof statusSnapshot.community.members === 'number', 'Status publik wajib memuat jumlah member');
+  const statusHtml = publicStatus.renderStatusHtml(statusSnapshot);
+  assert(statusHtml.includes('<!DOCTYPE html>') && statusHtml.includes('Cipi'), 'Halaman /status wajib berupa HTML valid');
+  assert(!statusHtml.includes('PANEL_PASSWORD'), 'Halaman publik tidak boleh membocorkan rahasia');
+
   stopKawaiiSchedulers();
   stopCommunitySchedulers();
   stopBridgeServices();
   closeDatabase();
   fs.rmSync('/tmp/cipismp-smoke', { recursive: true, force: true });
 
-  console.log('│ ✅ [31/41] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
-  console.log('│ ✅ [32/41] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
-  console.log('│ ✅ [33/41] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
-  console.log('│ ✅ [34/41] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
-  console.log('│ ✅ [35/41] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
-  console.log('│ ✅ [36/41] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
-  console.log('│ ✅ [37/41] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
-  console.log('│ ✅ [38/41] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
-  console.log('│ ✅ [39/41] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
-  console.log('│ ✅ [40/41] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
-  console.log('│ ✅ [41/41] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
-  console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 7 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
+  console.log('│ ✅ [31/42] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
+  console.log('│ ✅ [32/42] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
+  console.log('│ ✅ [33/42] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
+  console.log('│ ✅ [34/42] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
+  console.log('│ ✅ [35/42] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
+  console.log('│ ✅ [36/42] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
+  console.log('│ ✅ [37/42] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
+  console.log('│ ✅ [38/42] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
+  console.log('│ ✅ [39/42] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
+  console.log('│ ✅ [40/42] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
+  console.log('│ ✅ [41/42] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
+  console.log('│ ✅ [42/42] Gelombang 4 (Warn & Auto-Mute, Anti-Raid, FAQ Auto-Responder, Voucher, Referral, Statistik Command, Cloud Backup & Doctor) lulus');
+  console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 8 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
 }
 
 run().catch((err) => {
