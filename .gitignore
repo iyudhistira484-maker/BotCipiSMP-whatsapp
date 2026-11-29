@@ -18,6 +18,11 @@ database/*.db
 database/*.db-shm
 database/*.db-wal
 database/*.sqlite
+# Artefak runtime bot (yt-dlp mandiri, lock PID, restore sementara)
+database/bin/
+database/.bot-instance.pid
+database/*.pid
+database/.restore-*
 backups/*.db
 backups/*.sqlite
 backups/*.gz

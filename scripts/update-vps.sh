@@ -233,13 +233,47 @@ update_flow() {
   log "Tujuan  : origin/$BRANCH"
   [ "$DRY_RUN" = 1 ] && warn "MODE DRY-RUN: tidak ada file yang diubah."
 
-  # Artefak script ini sendiri (backup & riwayat) bukan "perubahan lokal"
-  dirty="$(git status --porcelain | grep -vE 'backups/(pre-update-|\.last-update)' | head -5 || true)"
-  if [ -n "$dirty" ]; then
+  # Artefak runtime yang dibuat bot saat berjalan (bukan perubahan kode).
+  # Tanpa filter ini, file seperti database/bin/yt-dlp & .bot-instance.pid
+  # membuat update selalu berhenti dengan pesan "Ada perubahan lokal".
+  is_runtime_artifact() {
+    case "$1" in
+      database/bin|database/bin/*|database/.bot-instance.pid|database/*.pid|database/.*.pid) return 0 ;;
+      backups/pre-update-*|backups/.last-update) return 0 ;;
+      logs|logs/*|tmp|tmp/*|session|session/*) return 0 ;;
+      *) return 1 ;;
+    esac
+  }
+
+  local dirty_lines=()
+  local ignored_runtime=0
+  local line file_path
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    file_path="${line:3}"
+    file_path="${file_path%\"}"
+    file_path="${file_path#\"}"
+    if is_runtime_artifact "$file_path"; then
+      ignored_runtime=$((ignored_runtime + 1))
+      continue
+    fi
+    dirty_lines+=("$line")
+  done < <(git status --porcelain)
+
+  if [ "$ignored_runtime" -gt 0 ]; then
+    dim "  ($ignored_runtime artefak runtime diabaikan: database/bin/, *.pid, logs/, tmp/)"
+  fi
+
+  if [ "${#dirty_lines[@]}" -gt 0 ]; then
     warn "Ada perubahan lokal yang belum di-commit:"
-    printf '%s\n' "$dirty"
+    local shown=0
+    for line in "${dirty_lines[@]}"; do
+      printf '  %s\n' "$line"
+      shown=$((shown + 1))
+      [ "$shown" -ge 5 ] && break
+    done
     if [ "$DO_STASH" = 1 ]; then
-      run git stash push -m "update-vps-$ts"
+      run git stash push -u -m "update-vps-$ts"
       ok "Perubahan lokal di-stash. Pulihkan dengan: git stash list / git stash pop"
     else
       die "Aman: batalkan, commit, atau jalankan ulang dengan --stash"

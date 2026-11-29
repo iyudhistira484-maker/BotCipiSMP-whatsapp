@@ -137,6 +137,8 @@ bash scripts/update-vps.sh --rollback    # balik ke commit sebelum update terakh
 bash scripts/update-vps.sh --rollback --restore-db   # + pulihkan snapshot database
 ```
 
+Artefak runtime yang dibuat bot (`.bot-instance.pid`, `database/bin/yt-dlp`, `logs/`, `tmp/`, snapshot `backups/pre-update-*`) **tidak dianggap perubahan lokal**, jadi update tidak lagi berhenti dengan pesan "Ada perubahan lokal" hanya karena file-file tersebut. `--stash` juga menyertakan file *untracked* (`git stash push -u`).
+
 | Opsi | Fungsi |
 |---|---|
 | `--dry-run` | Hanya menampilkan rencana (commit lama → baru, backup, restart) |
