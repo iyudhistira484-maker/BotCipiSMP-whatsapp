@@ -36,7 +36,7 @@ const {
 } = require('../index');
 
 async function runE2E() {
-  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 9 (102 Command) ❖');
+  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 10 (106 Command) ❖');
 
   fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   config.paths.databaseDir = '/tmp/cipismp-e2e/db';
@@ -495,7 +495,26 @@ async function runE2E() {
     console.log('│ ✅ Fase 9 (10/10 command Pasar, Musim, Anti-Kasar & Absensi Event) LULUS');
 
     // ===================================================================
-    // VERIFIKASI 100% CAKUPAN SELURUH 79 COMMAND UTAMA
+    // FASE 10 — GELOMBANG 5B: STAFF PANEL, BROADCAST TERJADWAL, AI TOOLS & MISI
+    // ===================================================================
+    await dispatchCmd('.tr');
+    await dispatchCmd('.tr en Halo dunia, selamat datang di CipiSMP');
+    await dispatchCmd('.ocr');
+    await dispatchCmd('.misi');
+    await dispatchCmd('.jadwal');
+    await dispatchCmd('.jadwal 2j all | Pengumuman uji E2E dari Cipi Panel');
+    await dispatchCmd('.jadwal batal 9999');
+
+    assert(
+      getDb().get("SELECT COUNT(*) AS total FROM scheduled_broadcasts WHERE status = 'scheduled'").total >= 1,
+      'Broadcast .jadwal E2E wajib tersimpan dengan status scheduled'
+    );
+    assert(getDb().get('SELECT COUNT(*) AS total FROM community_goals').total >= 3, 'Tiga misi komunitas wajib otomatis dibuat');
+    assert(getDb().get('SELECT COUNT(*) AS total FROM panel_roles').total >= 3, 'Role staff panel wajib ter-seed');
+    console.log('│ ✅ Fase 10 (6/6 command Translate, OCR, Misi, Jadwal & Batal Jadwal) LULUS');
+
+    // ===================================================================
+    // VERIFIKASI 100% CAKUPAN SELURUH 106 COMMAND UTAMA
     // ===================================================================
     const allRegisteredNames = [...commands.keys()];
     const missed = allRegisteredNames.filter((n) => !executedCmdSet.has(n));
@@ -507,7 +526,7 @@ async function runE2E() {
 
     console.log(`│ 🎯 CAKUPAN E2E: ${executedCmdSet.size}/${allRegisteredNames.length} Command Utama (100%) dieksekusi dengan reaksi ✅!`);
     console.log(`│ 📨 Total Pesan & Kartu Terkirim Simulasi: ${sentMessages.length} payload | Reaksi: ${reactions.length}`);
-    console.log('╰─❖ SELURUH FASE 1 s/d FASE 9 TERUJI LIVE END-TO-END TANPA ERROR! 🌸♡ ❖');
+    console.log('╰─❖ SELURUH FASE 1 s/d FASE 10 TERUJI LIVE END-TO-END TANPA ERROR! 🌸♡ ❖');
   } finally {
     global.fetch = originalFetch;
     stopKawaiiSchedulers();
@@ -518,6 +537,7 @@ async function runE2E() {
     require('../lib/season').stop();
     require('../lib/attendance').stop();
     require('../lib/marketplace').stop();
+    require('../lib/broadcast-schedule').stop();
     closeDatabase();
     fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   }

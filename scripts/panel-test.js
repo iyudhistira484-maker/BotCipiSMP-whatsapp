@@ -358,15 +358,15 @@ async function main() {
     }
   });
 
-  // 6. Overview, Power, Runtime Switches, Pairing & 102-Command Registry
-  await step('Overview, Power, Runtime Switches & 102-Command Registry verified', async () => {
+  // 6. Overview, Power, Runtime Switches, Pairing & 106-Command Registry
+  await step('Overview, Power, Runtime Switches & 106-Command Registry verified', async () => {
     const ov = await req('/api/overview');
     assert.equal(ov.status, 200);
-    assert.equal(ov.data.overview.instance.commands.commandsCount, 102);
+    assert.equal(ov.data.overview.instance.commands.commandsCount, 106);
 
     const cmds = await req('/api/commands');
     assert.equal(cmds.status, 200);
-    assert.equal(cmds.data.commands.length, 102);
+    assert.equal(cmds.data.commands.length, 106);
 
     for (const ownerStrictName of ['tagall', 'hidetag', 'vps', 'sh']) {
       const cmdObj = cmds.data.commands.find((c) => c.name === ownerStrictName);
@@ -899,7 +899,7 @@ async function main() {
     const report = health.data.report;
     assert.ok(report && report.total >= 10, 'Doctor wajib menjalankan minimal 10 pemeriksaan');
     assert.ok(report.checks.some((c) => c.id === 'db_integrity' && c.status === 'ok'), 'Integritas SQLite wajib lolos');
-    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('102')), 'Doctor wajib melaporkan 102 command');
+    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('106')), 'Doctor wajib melaporkan 106 command');
     assert.equal(typeof report.healthy, 'boolean');
   });
 
@@ -921,7 +921,7 @@ async function main() {
   await step('Public /api/status & /status page available without auth', async () => {
     const pub = await req('/api/status', { cookie: '' });
     assert.equal(pub.status, 200);
-    assert.equal(pub.data.bot.commands, 102);
+    assert.equal(pub.data.bot.commands, 106);
     assert.ok(pub.data.community.members >= 1);
     assert.ok(Array.isArray(pub.data.usage.topCommands));
 
@@ -1060,6 +1060,201 @@ async function main() {
     assert.ok(toxic.data.words >= 20, 'Daftar kata bawaan wajib ter-seed');
     assert.ok(toxic.data.hitsTotal >= 1, 'Pelanggaran wajib tercatat');
     assert.ok((toxic.data.recent || []).length >= 1, 'Riwayat pelanggaran wajib tampil');
+  });
+
+  // 33. Staff panel multi-user & role permission
+  await step('Staff & role panel: create staff, role permissions enforced, session revoke on disable', async () => {
+    const staff = require('../lib/panel-staff');
+
+    // Owner bawaan boleh mengelola staff
+    const me = await req('/api/staff/me');
+    assert.equal(me.status, 200);
+    assert.equal(me.data.actor.role, 'owner');
+    assert.equal(me.data.actor.builtIn, true);
+    assert.ok(me.data.actor.permissions.includes('admin'));
+
+    const created = await req('/api/staff/create', {
+      method: 'POST',
+      body: { username: 'ModPanel', password: 'ModPanelPass2026', role: 'moderator', displayName: 'Moderator Panel' },
+    });
+    assert.equal(created.status, 200);
+    assert.equal(created.data.username, 'modpanel');
+
+    const viewer = await req('/api/staff/create', {
+      method: 'POST',
+      body: { username: 'viewer1', password: 'ViewerPass2026', role: 'viewer' },
+    });
+    assert.equal(viewer.status, 200);
+
+    const list = await req('/api/staff');
+    assert.equal(list.status, 200);
+    assert.ok(list.data.staff.some((s2) => s2.username === 'modpanel' && s2.role === 'moderator'));
+    assert.equal(list.data.roles.length, 3);
+
+    // Login sebagai moderator
+    const modLogin = await req('/api/auth/login', {
+      method: 'POST',
+      cookie: '',
+      body: { username: 'modpanel', password: 'ModPanelPass2026' },
+    });
+    assert.equal(modLogin.status, 200);
+    const modCookie = modLogin.setCookie.split(';')[0];
+
+    const modMe = await req('/api/staff/me', { cookie: modCookie });
+    assert.equal(modMe.data.actor.role, 'moderator');
+    assert.equal(modMe.data.actor.permissions.includes('admin'), false);
+    assert.equal(modMe.data.actor.permissions.includes('vps'), false);
+
+    // Moderator boleh baca overview, tetapi tidak boleh kelola staff / akses VPS
+    const modOverview = await req('/api/overview', { cookie: modCookie });
+    assert.equal(modOverview.status, 200);
+    const modStaff = await req('/api/staff', { cookie: modCookie });
+    assert.equal(modStaff.status, 403);
+    const modVps = await req('/api/vps/exec', { method: 'POST', cookie: modCookie, body: { command: 'id' } });
+    assert.equal(modVps.status, 403);
+
+    // Login sebagai viewer: hanya baca
+    const viewerLogin = await req('/api/auth/login', {
+      method: 'POST',
+      cookie: '',
+      body: { username: 'viewer1', password: 'ViewerPass2026' },
+    });
+    assert.equal(viewerLogin.status, 200);
+    const viewerCookie = viewerLogin.setCookie.split(';')[0];
+    const viewerRead = await req('/api/overview', { cookie: viewerCookie });
+    assert.equal(viewerRead.status, 200);
+    const viewerWrite = await req('/api/broadcasts/schedule', {
+      method: 'POST',
+      cookie: viewerCookie,
+      body: { message: 'Viewer tidak boleh broadcast', minutesAhead: 5 },
+    });
+    assert.equal(viewerWrite.status, 403);
+
+    // Nonaktifkan moderator -> sesi lama langsung ditolak
+    const disabled = await req('/api/staff/update', {
+      method: 'POST',
+      body: { username: 'modpanel', active: false },
+    });
+    assert.equal(disabled.status, 200);
+    const modAfterDisable = await req('/api/overview', { cookie: modCookie });
+    assert.equal(modAfterDisable.status, 401);
+
+    // Owner terakhir tidak boleh dihapus/diturunkan
+    const builtinProtected = await req('/api/staff/delete', { method: 'POST', body: { username: 'admin' } });
+    assert.equal(builtinProtected.status, 400);
+    const weakPassword = await req('/api/staff/create', {
+      method: 'POST',
+      body: { username: 'steward', password: 'pendek', role: 'viewer' },
+    });
+    assert.equal(weakPassword.status, 400);
+
+    const removed = await req('/api/staff/delete', { method: 'POST', body: { username: 'viewer1' } });
+    assert.equal(removed.status, 200);
+    assert.equal(staff.listStaff().some((s2) => s2.username === 'viewer1'), false);
+  });
+
+  // 34. Broadcast terjadwal & tersegmentasi
+  await step('Scheduled broadcast: segmented audience, panel CRUD & validation', async () => {
+    const bc = require('../lib/broadcast-schedule');
+    ensureUser('628950000010@s.whatsapp.net', 'BcTarget');
+
+    const created = await req('/api/broadcasts/schedule', {
+      method: 'POST',
+      body: { message: 'Event mabar malam ini jam 8 ya!', audience: 'all', minutesAhead: 30 },
+    });
+    assert.equal(created.status, 200);
+    assert.ok(created.data.broadcast.id > 0);
+
+    const list = await req('/api/broadcasts/scheduled');
+    assert.equal(list.status, 200);
+    assert.ok(list.data.broadcasts.some((b) => b.id === created.data.broadcast.id && b.audience === 'all'));
+    assert.ok(list.data.stats.scheduled >= 1);
+    assert.ok(list.data.stats.audiences.linked_mc, 'Segmen linked_mc wajib tersedia');
+
+    const invalidAudience = await req('/api/broadcasts/schedule', {
+      method: 'POST',
+      body: { message: 'Halo dunia', audience: 'ngawur', minutesAhead: 10 },
+    });
+    assert.equal(invalidAudience.status, 400);
+
+    const tooSoon = await req('/api/broadcasts/schedule', {
+      method: 'POST',
+      body: { message: 'Halo dunia', audience: 'vip', scheduledAt: Date.now() + 1000 },
+    });
+    assert.equal(tooSoon.status, 400);
+
+    // Kirim nyata via socket mock
+    const sent = [];
+    getDb().run('UPDATE scheduled_broadcasts SET scheduled_at = ? WHERE id = ?', [
+      Date.now() - 1000,
+      created.data.broadcast.id,
+    ]);
+    const run = await bc.runDueBroadcasts({ sock: { sendMessage: async (jid, payload) => sent.push([jid, payload.text]) } });
+    assert.ok(run.processed >= 1);
+    assert.ok(sent.length >= 1, 'Broadcast jatuh tempo wajib benar-benar dikirim');
+    const row = getDb().get('SELECT status FROM scheduled_broadcasts WHERE id = ?', [created.data.broadcast.id]);
+    assert.equal(row.status, 'sent');
+
+    const cancelTarget = await req('/api/broadcasts/schedule', {
+      method: 'POST',
+      body: { message: 'Broadcast yang akan dibatalkan', audience: 'groups', minutesAhead: 45 },
+    });
+    assert.equal(cancelTarget.status, 200);
+    const cancelled = await req('/api/broadcasts/schedule/cancel', {
+      method: 'POST',
+      body: { id: cancelTarget.data.broadcast.id },
+    });
+    assert.equal(cancelled.status, 200);
+    const afterCancel = await req('/api/broadcasts/scheduled');
+    const cancelledRow = afterCancel.data.broadcasts.find((b) => b.id === cancelTarget.data.broadcast.id);
+    assert.equal(cancelledRow.status, 'cancelled');
+  });
+
+  // 35. Misi komunitas mingguan
+  await step('Community goals: weekly targets, progress sharing & panel summary', async () => {
+    const goals = require('../lib/community-goals');
+    const key = goals.getWeekKey();
+    assert.match(key, /^\d{4}-W\d{2}$/);
+
+    const started = goals.getGoalSummary();
+    assert.equal(started.goals.length, 3);
+    assert.ok(started.goals.every((g) => g.weekKey === key));
+
+    goals.recordProgress('chat', '628950000011@s.whatsapp.net', 4);
+    goals.recordProgress('command', '628950000012@s.whatsapp.net', 2);
+    const progress = await req('/api/community-goals');
+    assert.equal(progress.status, 200);
+    assert.equal(progress.data.weekKey, key);
+    const chatGoal = progress.data.goals.find((g) => g.code === 'chat');
+    assert.ok(chatGoal.progress >= 4);
+    assert.ok(chatGoal.percent >= 0 && chatGoal.percent <= 100);
+    assert.ok(chatGoal.rewardCoins > 0);
+    assert.ok(chatGoal.contributors >= 1);
+  });
+
+  // 36. AI translate & OCR
+  await step('AI tools: status endpoint, injected translate, OCR buffer & missing key handling', async () => {
+    const ai = require('../lib/ai-tools');
+
+    const status = await req('/api/ai-tools');
+    assert.equal(status.status, 200);
+    assert.equal(typeof status.data.provider, 'string');
+    assert.equal(typeof status.data.hasKey, 'boolean');
+
+    const fake = async () => ({ candidates: [{ content: { parts: [{ text: 'Hello, adventurer!' }] } }] });
+    const translated = await ai.translateText({ text: 'Halo, petualang!', targetLang: 'en', fetchImpl: fake, apiKey: 'test-key' });
+    assert.equal(translated.ok, true);
+    assert.equal(translated.text, 'Hello, adventurer!');
+    assert.equal(translated.targetLang, 'Inggris');
+
+    const vision = async () => ({ candidates: [{ content: { parts: [{ text: 'Harga: 1500 koin' }] } }] });
+    const ocr = await ai.ocrImage({ buffer: Buffer.from('fake-image'), mime: 'image/png', fetchImpl: vision, apiKey: 'test-key' });
+    assert.equal(ocr.ok, true);
+    assert.equal(ocr.text, 'Harga: 1500 koin');
+
+    const emptyOcr = await ai.ocrImage({ buffer: Buffer.alloc(0) });
+    assert.equal(emptyOcr.reason, 'empty_image');
+    assert.equal(ai.normalizeLanguage('jp'), 'Jepang');
   });
 
   await stopControlPanelServer();

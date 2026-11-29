@@ -1635,6 +1635,143 @@
     return data;
   }
 
+  async function loadStaffView() {
+    const badge = $('staffBadge');
+    try {
+      const data = await api('/api/staff');
+      const staffRows = data.staff || [];
+      if (badge) {
+        badge.textContent = data.enabled ? `${staffRows.length}/${data.maxAccounts} AKUN` : 'DISABLED';
+        badge.className = `badge ${data.enabled ? 'accent' : ''}`;
+      }
+      renderKvList('staffKv', [
+        ['Akun tambahan', String(staffRows.length)],
+        ['Batas akun', String(data.maxAccounts)],
+        ['Role sistem', String((data.roles || []).length)],
+      ]);
+
+      const roleTags = $('staffRoleTags');
+      if (roleTags) {
+        roleTags.textContent = (data.roles || [])
+          .map((r) => `${r.label || r.name} [${(r.permissions || []).join(', ')}]`)
+          .join('  ·  ');
+      }
+
+      const roleSelect = $('staffRole');
+      if (roleSelect && !roleSelect.dataset.filled) {
+        roleSelect.innerHTML = (data.roles || [])
+          .map((r) => `<option value="${escapeHtml(r.name)}">${escapeHtml(r.label || r.name)}</option>`)
+          .join('');
+        roleSelect.dataset.filled = '1';
+      }
+
+      const body = $('staffTableBody');
+      if (body) {
+        body.innerHTML = staffRows.length
+          ? staffRows
+              .map(
+                (st) => `<tr>
+                  <td class="mono">${escapeHtml(st.username)}</td>
+                  <td class="ellipsis">${escapeHtml(st.displayName || '-')}</td>
+                  <td>
+                    <select class="select select-compact" data-role-user="${escapeHtml(st.username)}">
+                      ${(data.roles || [])
+                        .map(
+                          (r) =>
+                            `<option value="${escapeHtml(r.name)}"${r.name === st.role ? ' selected' : ''}>${escapeHtml(r.name)}</option>`
+                        )
+                        .join('')}
+                    </select>
+                  </td>
+                  <td><span class="badge ${st.active ? 'accent' : ''}">${st.active ? 'AKTIF' : 'NONAKTIF'}</span></td>
+                  <td class="mono">${st.lastLoginAt ? formatTimeShort({ epoch: st.lastLoginAt }) : '-'}</td>
+                  <td>
+                    <button type="button" class="btn btn-sm" data-act="toggle" data-user="${escapeHtml(st.username)}" data-active="${st.active ? '1' : '0'}">${st.active ? 'Nonaktifkan' : 'Aktifkan'}</button>
+                    <button type="button" class="btn btn-sm" data-act="delete" data-user="${escapeHtml(st.username)}">Hapus</button>
+                  </td>
+                </tr>`
+              )
+              .join('')
+          : '<tr><td colspan="6" class="empty-cell">Belum ada akun staff tambahan.</td></tr>';
+      }
+      return data;
+    } catch (err) {
+      if (badge) {
+        badge.textContent = err.status === 403 ? 'NO ACCESS' : 'ERROR';
+        badge.className = 'badge';
+      }
+      renderKvList('staffKv', [['Status', err.status === 403 ? 'Role ini tidak boleh mengelola staff' : err.message]]);
+      return null;
+    }
+  }
+
+  async function loadBcScheduleView() {
+    const data = await api('/api/broadcasts/scheduled');
+    const stats = data.stats || {};
+    const badge = $('bcScheduleBadge');
+    if (badge) {
+      badge.textContent = stats.enabled ? `${stats.scheduled || 0} QUEUED` : 'DISABLED';
+      badge.className = `badge ${stats.enabled ? 'accent' : ''}`;
+    }
+
+    const body = $('bcScheduleBody');
+    if (body) {
+      const rows = data.broadcasts || [];
+      body.innerHTML = rows.length
+        ? rows
+            .map(
+              (b) => `<tr>
+                <td class="mono">#${b.id}</td>
+                <td class="mono">${formatTimeShort({ epoch: b.scheduledAt })}</td>
+                <td class="mono">${escapeHtml(b.audience)}</td>
+                <td><span class="badge ${b.status === 'scheduled' ? 'accent' : ''}">${escapeHtml(String(b.status).toUpperCase())}</span></td>
+                <td>${Number(b.delivered) || 0}${Number(b.failed) ? ` / ${Number(b.failed)} gagal` : ''}</td>
+                <td>${
+                  b.status === 'scheduled' || b.status === 'sending'
+                    ? `<button type="button" class="btn btn-sm" data-cancel-bc="${b.id}">Batalkan</button>`
+                    : '-'
+                }</td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="6" class="empty-cell">Belum ada broadcast terjadwal.</td></tr>';
+    }
+    return data;
+  }
+
+  async function loadGoalsView() {
+    const data = await api('/api/community-goals');
+    const badge = $('goalsBadge');
+    if (badge) {
+      badge.textContent = `${data.completed || 0}/${data.total || 0} CLEARED`;
+      badge.className = `badge ${(data.completed || 0) > 0 ? 'accent' : ''}`;
+    }
+    renderKvList('goalsKv', [
+      ['Minggu', data.weekKey || '-'],
+      ['Misi selesai', `${data.completed || 0} / ${data.total || 0}`],
+      ['Status', data.enabled ? 'Aktif' : 'Nonaktif'],
+    ]);
+
+    const body = $('goalsBody');
+    if (body) {
+      const rows = data.goals || [];
+      body.innerHTML = rows.length
+        ? rows
+            .map(
+              (g) => `<tr>
+                <td class="ellipsis">${escapeHtml(g.title)}</td>
+                <td class="mono">${formatNumber(g.progress)} / ${formatNumber(g.target)} (${g.percent}%)</td>
+                <td class="mono">${formatNumber(g.rewardCoins)}</td>
+                <td>${Number(g.contributors) || 0}</td>
+                <td><span class="badge ${g.status === 'completed' ? 'accent' : ''}">${escapeHtml(String(g.status).toUpperCase())}</span></td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="5" class="empty-cell">Belum ada misi minggu ini.</td></tr>';
+    }
+    return data;
+  }
+
   async function loadSecurityView() {
     const data = await api('/api/security/status');
     state.security = data;
@@ -1669,6 +1806,7 @@
     renderTerminalAudit(data.terminalAudit?.latest || []);
     await loadModerationExtra().catch(() => {});
     await loadToxicView().catch(() => {});
+    await loadStaffView().catch(() => {});
   }
 
   // ─── VPS Host Control & Full Interactive PTY Terminal (xterm.js + WebSocket) ───
@@ -2254,7 +2392,7 @@
       } else if (viewName === 'users') {
         await Promise.all([loadUsersView(), loadSeasonView(), loadMarketView()]);
       } else if (viewName === 'comms') {
-        await Promise.all([loadCommsView(), loadAttendanceView()]);
+        await Promise.all([loadCommsView(), loadAttendanceView(), loadBcScheduleView(), loadGoalsView()]);
       } else if (viewName === 'storage') {
         await loadStorageView();
       } else if (viewName === 'audit') {
@@ -2832,6 +2970,103 @@
     });
     $('btnRefreshModeration').addEventListener('click', () => loadModerationExtra().catch((e) => toast(e.message, 'error')));
     $('btnRefreshSeason').addEventListener('click', () => loadSeasonView().catch((e) => toast(e.message, 'error')));
+    $('btnRefreshBcSchedule').addEventListener('click', () => loadBcScheduleView().catch((e) => toast(e.message, 'error')));
+    $('btnRefreshGoals').addEventListener('click', () => loadGoalsView().catch((e) => toast(e.message, 'error')));
+    $('btnRefreshStaff').addEventListener('click', () => loadStaffView().catch((e) => toast(e.message, 'error')));
+
+    $('bcScheduleForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const msg = $('bcScheduleMsg');
+      try {
+        const created = await api('/api/broadcasts/schedule', {
+          method: 'POST',
+          body: {
+            message: $('bcScheduleMessage').value.trim(),
+            audience: $('bcScheduleAudience').value,
+            minutesAhead: Number($('bcScheduleMinutes').value) || 15,
+          },
+        });
+        msg.classList.remove('hidden');
+        msg.textContent = `Broadcast #${created.broadcast.id} dijadwalkan pada ${formatTimeShort({ epoch: created.broadcast.scheduledAt })} WIB.`;
+        $('bcScheduleMessage').value = '';
+        await loadBcScheduleView();
+      } catch (err) {
+        msg.classList.remove('hidden');
+        msg.textContent = err.message;
+        toast(err.message, 'error');
+      }
+    });
+
+    $('bcScheduleBody').addEventListener('click', async (event) => {
+      const btn = event.target.closest('button[data-cancel-bc]');
+      if (!btn) return;
+      try {
+        await api('/api/broadcasts/schedule/cancel', { method: 'POST', body: { id: Number(btn.dataset.cancelBc) } });
+        toast('Broadcast dibatalkan.', 'success');
+        await loadBcScheduleView();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('staffCreateForm').addEventListener('submit', async (event) => {
+      event.preventDefault();
+      const msg = $('staffMsg');
+      try {
+        const created = await api('/api/staff/create', {
+          method: 'POST',
+          body: {
+            username: $('staffUsername').value.trim(),
+            displayName: $('staffDisplayName').value.trim(),
+            password: $('staffPassword').value,
+            role: $('staffRole').value,
+          },
+        });
+        msg.classList.remove('hidden');
+        msg.textContent = `Staff ${created.username} ditambahkan sebagai ${created.role}.`;
+        $('staffUsername').value = '';
+        $('staffDisplayName').value = '';
+        $('staffPassword').value = '';
+        await loadStaffView();
+      } catch (err) {
+        msg.classList.remove('hidden');
+        msg.textContent = err.message;
+        toast(err.message, 'error');
+      }
+    });
+
+    $('staffTableBody').addEventListener('click', async (event) => {
+      const btn = event.target.closest('button[data-act]');
+      if (!btn) return;
+      try {
+        if (btn.dataset.act === 'delete') {
+          await api('/api/staff/delete', { method: 'POST', body: { username: btn.dataset.user } });
+          toast(`Staff ${btn.dataset.user} dihapus.`, 'success');
+        } else {
+          await api('/api/staff/update', {
+            method: 'POST',
+            body: { username: btn.dataset.user, active: btn.dataset.active !== '1' },
+          });
+          toast(`Status ${btn.dataset.user} diperbarui.`, 'success');
+        }
+        await loadStaffView();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('staffTableBody').addEventListener('change', async (event) => {
+      const sel = event.target.closest('select[data-role-user]');
+      if (!sel) return;
+      try {
+        await api('/api/staff/update', { method: 'POST', body: { username: sel.dataset.roleUser, role: sel.value } });
+        toast(`Role ${sel.dataset.roleUser} menjadi ${sel.value}.`, 'success');
+        await loadStaffView();
+      } catch (err) {
+        toast(err.message, 'error');
+        await loadStaffView();
+      }
+    });
     $('btnRefreshMarket').addEventListener('click', () => loadMarketView().catch((e) => toast(e.message, 'error')));
     $('btnRefreshAttendance').addEventListener('click', () => loadAttendanceView().catch((e) => toast(e.message, 'error')));
     $('btnRefreshToxic').addEventListener('click', () => loadToxicView().catch((e) => toast(e.message, 'error')));

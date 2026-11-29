@@ -1109,6 +1109,8 @@ function loadFeatureModules() {
     'season.js',
     'antitoxic.js',
     'attendance.js',
+    'community-goals.js',
+    'broadcast-schedule.js',
   ];
 
   for (const fileName of optionalModules) {

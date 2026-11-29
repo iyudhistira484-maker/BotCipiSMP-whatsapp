@@ -18,12 +18,12 @@
   <meta name="theme-color" content="#07060F" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f3f6fa" media="(prefers-color-scheme: light)" />
   <meta name="application-name" content="Cipi Panel" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=20261201a" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/assets/logo-cp-192.png?v=20261201a" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-cp-180.png?v=20261201a" />
-  <link rel="manifest" href="/manifest.webmanifest?v=20261201a" />
-  <link rel="stylesheet" href="/vendor/xterm.css?v=20261201a" />
-  <link rel="stylesheet" href="/styles.css?v=20261201a" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=20261215a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/logo-cp-192.png?v=20261215a" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-cp-180.png?v=20261215a" />
+  <link rel="manifest" href="/manifest.webmanifest?v=20261215a" />
+  <link rel="stylesheet" href="/vendor/xterm.css?v=20261215a" />
+  <link rel="stylesheet" href="/styles.css?v=20261215a" />
 </head>
 <body>
   <!-- ═══ Authentication Gate ═══ -->
@@ -32,7 +32,7 @@
       <div class="auth-header">
         <div class="cp-brand">
           <span class="cp-mark" aria-hidden="true">
-            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261201a" alt="" width="34" height="34" draggable="false" decoding="async" />
+            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261215a" alt="" width="34" height="34" draggable="false" decoding="async" />
           </span>
           <div class="cp-brand-text">
             <span class="cp-brand-title">Cipi Panel</span>
@@ -76,7 +76,7 @@
       <div class="sidebar-top">
         <div class="cp-brand">
           <span class="cp-mark" title="CP — Cipi Panel">
-            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261201a" alt="CP Logo" width="34" height="34" draggable="false" decoding="async" />
+            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261215a" alt="CP Logo" width="34" height="34" draggable="false" decoding="async" />
           </span>
           <div class="cp-brand-text">
             <span class="cp-brand-title">Cipi Panel</span>
@@ -109,7 +109,7 @@
             <svg width="15" height="15" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
             <span>Runtime &amp; Commands</span>
           </span>
-          <span id="navCmdCount" class="nav-count">102</span>
+          <span id="navCmdCount" class="nav-count">106</span>
         </button>
 
         <button type="button" class="nav-btn" data-view="minecraft">
@@ -249,7 +249,7 @@
         <button type="button" class="view-tab-pill" data-view="runtime">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
           <span>Runtime</span>
-          <span id="tabCmdCount" class="nav-count">102</span>
+          <span id="tabCmdCount" class="nav-count">106</span>
         </button>
         <button type="button" class="view-tab-pill" data-view="minecraft">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
@@ -837,6 +837,86 @@
               </table>
             </div>
           </div>
+
+          <div class="two-col-grid">
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Scheduled Broadcasts</div>
+                <div class="panel-head-actions">
+                  <span id="bcScheduleBadge" class="badge">CHECKING</span>
+                  <button type="button" id="btnRefreshBcSchedule" class="btn btn-sm">Refresh</button>
+                </div>
+              </div>
+              <div class="panel-body">
+                <form id="bcScheduleForm">
+                  <label class="field-label" for="bcScheduleAudience">Segmen Penerima</label>
+                  <select id="bcScheduleAudience" class="select">
+                    <option value="all">Semua member terdaftar</option>
+                    <option value="vip">Member Sakura VIP aktif</option>
+                    <option value="active7d">Aktif 7 hari terakhir</option>
+                    <option value="level10">Level 10 ke atas</option>
+                    <option value="linked_mc">Akun Minecraft tertaut</option>
+                    <option value="groups">Semua grup terdaftar</option>
+                  </select>
+
+                  <div class="auth-field">
+                    <label class="field-label" for="bcScheduleMinutes">Kirim dalam (menit)</label>
+                    <input id="bcScheduleMinutes" class="input" type="number" min="1" max="43200" value="15" />
+                  </div>
+
+                  <label class="field-label" for="bcScheduleMessage">Isi Pesan</label>
+                  <textarea id="bcScheduleMessage" class="textarea" maxlength="300" placeholder="Pesan yang dikirim otomatis sesuai jadwal..." required></textarea>
+
+                  <div class="form-footer-end">
+                    <button type="submit" class="btn btn-primary">Jadwalkan</button>
+                  </div>
+                </form>
+                <div id="bcScheduleMsg" class="meta-pill-box mono hidden" style="margin-top: 10px;"></div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>ID</th>
+                      <th>Jadwal (WIB)</th>
+                      <th>Segmen</th>
+                      <th>Status</th>
+                      <th>Terkirim</th>
+                      <th>Action</th>
+                    </tr>
+                  </thead>
+                  <tbody id="bcScheduleBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Community Goals (Weekly Missions)</div>
+                <div class="panel-head-actions">
+                  <span id="goalsBadge" class="badge">CHECKING</span>
+                  <button type="button" id="btnRefreshGoals" class="btn btn-sm">Refresh</button>
+                </div>
+              </div>
+              <div class="panel-body">
+                <div id="goalsKv" class="kv-list"></div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Mission</th>
+                      <th>Progress</th>
+                      <th>Reward</th>
+                      <th>Contributors</th>
+                      <th>Status</th>
+                    </tr>
+                  </thead>
+                  <tbody id="goalsBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- ═══ VIEW 6: Backups & Storage ═══ -->
@@ -1221,6 +1301,43 @@
             </div>
           </div>
 
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">Panel Staff &amp; Roles</div>
+              <div class="panel-head-actions">
+                <span id="staffBadge" class="badge">CHECKING</span>
+                <button type="button" id="btnRefreshStaff" class="btn btn-sm">Refresh</button>
+              </div>
+            </div>
+            <div class="panel-body">
+              <div id="staffKv" class="kv-list"></div>
+              <div id="staffRoleTags" class="meta-pill-box mono" style="margin-top: 8px;"></div>
+              <form id="staffCreateForm" class="user-register-form" style="margin-top: 10px;">
+                <input id="staffUsername" class="input" placeholder="username" maxlength="24" required />
+                <input id="staffDisplayName" class="input" placeholder="nama tampilan" maxlength="48" />
+                <input id="staffPassword" class="input" type="password" placeholder="password min 8" minlength="8" required />
+                <select id="staffRole" class="select"></select>
+                <button type="submit" class="btn btn-primary">Tambah Staff</button>
+              </form>
+              <div id="staffMsg" class="meta-pill-box mono hidden" style="margin-top: 10px;"></div>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Username</th>
+                    <th>Nama</th>
+                    <th>Role</th>
+                    <th>Status</th>
+                    <th>Login terakhir</th>
+                    <th>Action</th>
+                  </tr>
+                </thead>
+                <tbody id="staffTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+
           <div class="two-col-grid">
             <div class="panel-card">
               <div class="panel-head">
@@ -1400,9 +1517,9 @@
 
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script src="/vendor/xterm.js?v=20261201a"></script>
-  <script src="/vendor/addon-fit.js?v=20261201a"></script>
-  <script src="/charts.js?v=20261201a"></script>
-  <script src="/app.js?v=20261201a"></script>
+  <script src="/vendor/xterm.js?v=20261215a"></script>
+  <script src="/vendor/addon-fit.js?v=20261215a"></script>
+  <script src="/charts.js?v=20261215a"></script>
+  <script src="/app.js?v=20261215a"></script>
 </body>
 </html>
