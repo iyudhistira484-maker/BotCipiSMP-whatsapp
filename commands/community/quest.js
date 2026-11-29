@@ -20,7 +20,7 @@ function buildMiniProgressBar(current, target, len = 6) {
 
 module.exports = {
   name: 'quest',
-  alias: ['misi', 'dailyquest', 'quests'],
+  alias: ['dailyquest', 'quests'],
   category: 'community',
   description: 'Lihat 3 Misi Harian acakmu & klaim hadiah koin + XP (reset 00:00 WIB)',
   cooldown: 3,

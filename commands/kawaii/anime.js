@@ -7,7 +7,7 @@ const { renderBox, formatError, keep, mono } = require('../../lib/smallcaps');
 
 module.exports = {
   name: 'anime',
-  alias: ['waifu', 'neko', 'shinobu', 'megumin', 'randomanime'],
+  alias: ['neko', 'shinobu', 'megumin', 'randomanime'],
   category: 'kawaii',
   description: 'Kirim gambar anime kawaii acak (waifu/neko/shinobu/megumin/hug/pat)',
   cooldown: 4,

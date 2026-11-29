@@ -16,7 +16,7 @@ const { formatNumber } = require('../../lib/logger');
 
 module.exports = {
   name: 'tukar',
-  alias: ['redeem', 'tukarpoin', 'klaimmc'],
+  alias: ['tukarpoin', 'klaimmc'],
   category: 'server',
   description: 'Tukar Sakura Coin chat WA menjadi hadiah item in-game Minecraft (berkuota harian)',
   cooldown: 5,

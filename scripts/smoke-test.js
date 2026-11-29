@@ -2931,6 +2931,91 @@ async function run() {
   assert.strictEqual(backupCrypto.decryptBuffer(tamperedCipher, { key: 'smoke-key-32-characters-panjang!!' }).reason, 'bad_key_or_tampered');
   assert.strictEqual(backupCrypto.decryptBuffer(Buffer.from('bukan-terenkripsi'), { key: 'x' }).reason, 'invalid_payload');
 
+  // f. Regresi audit menyeluruh 2026-12 (bug fungsional yang ditemukan)
+  // f1. Broadcast terjadwal saat socket offline harus DITAHAN, bukan "sent"
+  const notifierMod = require('../lib/notifier');
+  notifierMod.detachSock();
+  const drySaved = configMod.dryRun;
+  configMod.dryRun = false;
+  const offlineBc = bcSchedule.createScheduledBroadcast({
+    message: 'Uji tahan socket offline',
+    audience: 'linked_mc',
+    scheduledAt: Date.now() + 5 * 60 * 1000,
+    createdBy: 'smoke',
+  });
+  assert(offlineBc.ok, 'Jadwal uji offline wajib dibuat');
+  getDb().run('UPDATE scheduled_broadcasts SET scheduled_at = ? WHERE id = ?', [Date.now() - 1000, offlineBc.id]);
+  const offlineRun = await bcSchedule.runDueBroadcasts();
+  assert.strictEqual(offlineRun.deferred, 1, 'Broadcast tanpa socket wajib dilaporkan deferred');
+  const offlineRow = getDb().get('SELECT status, delivered, message_note FROM scheduled_broadcasts WHERE id = ?', [offlineBc.id]);
+  assert.strictEqual(offlineRow.status, 'scheduled', 'Status wajib tetap scheduled agar dicoba ulang');
+  assert.strictEqual(offlineRow.delivered, 0);
+  assert(/Menunggu socket/.test(offlineRow.message_note), 'Catatan wajib menjelaskan penundaan');
+  // Retry berikutnya tidak boleh membanjiri WhatsApp (dibatasi 5 menit)
+  assert.strictEqual((await bcSchedule.runDueBroadcasts()).processed, 0, 'Retry wajib dibatasi 5 menit');
+  getDb().run('UPDATE scheduled_broadcasts SET last_attempt_at = ? WHERE id = ?', [Date.now() - 6 * 60 * 1000, offlineBc.id]);
+  const failingSock = { sendMessage: async () => { throw new Error('uji gagal kirim'); } };
+  await bcSchedule.runDueBroadcasts({ sock: failingSock });
+  const failedRow = getDb().get('SELECT status FROM scheduled_broadcasts WHERE id = ?', [offlineBc.id]);
+  assert.strictEqual(failedRow.status, 'failed', 'Semua pengiriman gagal wajib berstatus failed, bukan sent');
+  // Batas waktu cepat: `.jadwal 1m` harus diterima
+  assert(bcSchedule.createScheduledBroadcast({ message: 'Uji 1 menit', audience: 'all', scheduledAt: Date.now() + 60000 }).ok,
+    'Jadwal 1 menit wajib diterima');
+  configMod.dryRun = drySaved;
+
+  // f2. Hadiah misi komunitas tidak boleh melebihi pool
+  const capWeek = communityGoals.getWeekKey();
+  communityGoals.getGoalSummary();
+  getDb().run("UPDATE community_goals SET target = 100, progress = 0, reward_coins = 2500, status = 'active' WHERE week_key = ? AND code = 'command'", [capWeek]);
+  const capJids = [];
+  for (let i = 0; i < 41; i++) {
+    const jid = `62812${String(300000 + i)}@s.whatsapp.net`;
+    ensureUser(jid, `CapPlayer${i}`);
+    capJids.push(jid);
+    communityGoals.recordProgress('command', jid, 1);
+  }
+  const capLast = '628129999001@s.whatsapp.net';
+  ensureUser(capLast, 'CapLast');
+  const capBefore = {};
+  for (const jid of [...capJids, capLast]) capBefore[jid] = econ.getEconomy(jid).balance;
+  getDb().run("UPDATE community_goals SET target = 41 WHERE week_key = ? AND code = 'command'", [capWeek]);
+  const capDone = communityGoals.recordProgress('command', capLast, 1);
+  assert(capDone.completed, 'Misi uji cap wajib selesai');
+  let paidTotal = 0;
+  let paidUsers = 0;
+  for (const jid of [...capJids, capLast]) {
+    const delta = econ.getEconomy(jid).balance - capBefore[jid];
+    if (delta > 0) { paidTotal += delta; paidUsers += 1; }
+  }
+  assert(paidUsers > 0, 'Minimal satu kontributor wajib dibayar');
+  assert(paidTotal <= 2500, `Total hadiah (${paidTotal}) tidak boleh melebihi pool 2500`);
+
+  // f3. Allowlist IP tidak valid harus fail-closed + tercatat
+  const savedAllowlist = configMod.security.panelAllowlist;
+  configMod.security.panelAllowlist = '10.0.0.0/99';
+  assert.strictEqual(guard.isAllowlistEnabled(), true, 'Allowlist berisi entri wajib dianggap aktif');
+  assert.strictEqual(guard.isIpAllowed('8.8.8.8').allowed, false, 'Entri CIDR tidak valid wajib menolak IP luar');
+  assert.strictEqual(guard.isIpAllowed('127.0.0.1').allowed, true, 'Loopback tetap diizinkan untuk akses lokal');
+  assert.deepStrictEqual(guard.getInvalidAllowlistEntries(), ['10.0.0.0/99']);
+  configMod.security.panelAllowlist = '';
+
+  // f4. Upload backup terbaru harus menemukan snapshot terenkripsi (.enc)
+  const cloudBackupMod = require('../lib/cloud-backup');
+  const encDir = '/tmp/cipismp-smoke/cloud-enc';
+  fs.mkdirSync(encDir, { recursive: true });
+  fs.writeFileSync(path.join(encDir, 'cipismp-backup-20260101-000000-secure.db.enc'), 'CPENC1-smoke');
+  const savedBackupDir = configMod.paths.backupsDir;
+  const savedCloud = { ...configMod.cloudBackup };
+  const savedDryRun = configMod.dryRun;
+  configMod.paths.backupsDir = encDir;
+  configMod.cloudBackup = { ...configMod.cloudBackup, enabled: true, remote: 'gdrive:smoke', uploadAfterBackup: true };
+  configMod.dryRun = true;
+  const encUpload = await cloudBackupMod.uploadLatestBackup();
+  assert(encUpload.ok && encUpload.file.endsWith('.db.enc'), 'Upload terbaru wajib memilih snapshot .enc saat plaintext tidak ada');
+  configMod.paths.backupsDir = savedBackupDir;
+  configMod.cloudBackup = savedCloud;
+  configMod.dryRun = savedDryRun;
+
   stopKawaiiSchedulers();
   stopCommunitySchedulers();
   closeDatabase();

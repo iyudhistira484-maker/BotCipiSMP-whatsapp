@@ -10,7 +10,7 @@ const { formatNumber } = require('../../lib/logger');
 
 module.exports = {
   name: 'logs',
-  alias: ['botstat', 'audit', 'diagnostik'],
+  alias: ['botstat', 'diagnostik'],
   category: 'owner',
   description: 'Panel diagnostik 24/7, penggunaan RAM/DB, mode bot, & riwayat log audit Owner',
   cooldown: 3,

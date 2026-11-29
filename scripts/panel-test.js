@@ -1137,6 +1137,20 @@ async function main() {
     });
     assert.equal(viewerWrite.status, 403);
 
+    // Regresi audit: endpoint baca sensitif tidak boleh terbuka untuk viewer
+    const viewerBackup = await req('/api/backups/download', { cookie: viewerCookie });
+    assert.equal(viewerBackup.status, 403, 'Viewer tidak boleh mengunduh file database backup');
+    const viewerPty = await req('/api/vps/pty/stream', { cookie: viewerCookie });
+    assert.equal(viewerPty.status, 403, 'Viewer tidak boleh membuka stream PTY VPS');
+    const viewerSecurity = await req('/api/security/status', { cookie: viewerCookie });
+    assert.equal(viewerSecurity.status, 200);
+    assert.deepEqual(viewerSecurity.data.sessions, [], 'Daftar sesi hanya untuk role security');
+    assert.equal(viewerSecurity.data.securityDetailsHidden, true);
+
+    const modSecurity = await req('/api/security/status', { cookie: modCookie });
+    assert.equal(modSecurity.status, 200);
+    assert.deepEqual(modSecurity.data.sessions, [], 'Moderator tanpa izin security tidak melihat sesi');
+
     // Nonaktifkan moderator -> sesi lama langsung ditolak
     const disabled = await req('/api/staff/update', {
       method: 'POST',
