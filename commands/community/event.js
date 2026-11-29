@@ -87,7 +87,7 @@ function parseEasyEventCommand(rawBody = '') {
 
 module.exports = {
   name: 'event',
-  alias: ['jadwal', 'events', 'agenda'],
+  alias: ['events', 'agenda'],
   category: 'community',
   description: 'Lihat jadwal event komunitas CipiSMP (WIB) atau kelola pengingat otomatis dengan mudah',
   cooldown: 4,

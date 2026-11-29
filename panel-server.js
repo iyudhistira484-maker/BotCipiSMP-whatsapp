@@ -3,7 +3,7 @@
  *  Cipi Panel (CP) — Production Control & Telemetry Daemon
  * ═══════════════════════════════════════════════════════════
  *  100% Real Node/OS Telemetry, Real SQLite WAL Database,
- *  Real 79-Command Registry, Real Backups — Zero Dummy Data.
+ *  Real Command Registry, Real Backups — Zero Dummy Data.
  * ═══════════════════════════════════════════════════════════
  */
 
@@ -79,6 +79,21 @@ async function bootStandalonePanel() {
   });
 
   await startControlPanelServer();
+
+  // Peringatan jelas bila allowlist IP berisi entri yang tidak bisa diparse:
+  // panel akan fail-closed (hanya loopback) agar tidak terkunci diam-diam.
+  try {
+    const guard = require('./lib/panel-guard');
+    const invalid = guard.getInvalidAllowlistEntries();
+    if (invalid.length) {
+      logger.warn(
+        'PANEL-GUARD',
+        `Entri PANEL_IP_ALLOWLIST tidak valid: ${invalid.join(', ')} — panel fail-closed (hanya 127.0.0.1/::1 yang diizinkan). Perbaiki format CIDR/IP.`
+      );
+    }
+  } catch {
+    // modul guard opsional
+  }
 
   const waInfo = inspectRealWhatsAppSession();
   logger.info(

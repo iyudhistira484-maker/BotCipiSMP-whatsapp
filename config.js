@@ -488,7 +488,6 @@ const config = {
   // AI tools (translate & OCR)
   aiTools: {
     enabled: parseBool(process.env.AI_TOOLS_ENABLED, true),
-    dailyLimit: Math.max(1, Number(process.env.AI_TOOLS_DAILY_LIMIT || 25)),
     maxOcrBytes: Math.max(1024, Number(process.env.AI_OCR_MAX_BYTES || 6 * 1024 * 1024)),
     timeoutMs: Math.max(5000, Number(process.env.AI_TOOLS_TIMEOUT_MS || 30000)),
   },
