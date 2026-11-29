@@ -2123,6 +2123,7 @@ async function run() {
     '  const _0xee11 = _0x1a7c();',
     '  return _0x5dcb = function(_0xdd22) { return _0xee11[_0xdd22 - 300]; }, _0x5dcb(_0x11a, _0x22b);',
     '}',
+    "readLines(Buffer.from('a,b'));",
   ].join('\n');
 
   const decodedHoisted = decodeText('auto', hoistedObfuscatorScript);
@@ -2130,6 +2131,57 @@ async function run() {
   assert(!decodedHoisted.result.includes('_0x'), `Hasil .dcode wajib bersih dari sisa _0x:\n${decodedHoisted.result}`);
   assert(decodedHoisted.result.includes("require('http2')"), 'String array hoisted wajib terdekripsi ke literal asli');
   assert(decodedHoisted.identifiersRenamed >= 1, 'Variabel lokal _0x wajib dirapikan');
+
+  // 39b. Uji .dcode Control-Flow Flattening + Anti-Tamper (pola XCDDOS.js)
+  const flattenedScript = [
+    'function banner() {',
+    "  const order = '2|0|1'.split('|');",
+    '  let i = 0;',
+    '  while (true) {',
+    '    switch (order[i++]) {',
+    "      case '0':",
+    "        console.log('LANGKAH-B');",
+    '        continue;',
+    "      case '1':",
+    "        console.log('LANGKAH-C');",
+    '        continue;',
+    "      case '2':",
+    "        console.log('LANGKAH-A');",
+    '        continue;',
+    '    }',
+    '    break;',
+    '  }',
+    '}',
+    'function guard() {',
+    '  try {',
+    "    return Function('return (function() ' + '{}.constructor(\"return this\")( )' + ');')();",
+    '  } catch (e) {',
+    '    return null;',
+    '  }',
+    '}',
+    'guard();',
+    'banner();',
+  ].join('\n');
+
+  const decodedFlat = decodeText('auto', flattenedScript);
+  assert.strictEqual(decodedFlat.syntaxValid, true, 'Hasil deobfuscate control-flow flattening wajib valid JS');
+  assert(
+    !/'\d+(?:\|\d+)+'/.test(decodedFlat.result),
+    `String orde flattening wajib hilang:\n${decodedFlat.result}`
+  );
+  assert(
+    !decodedFlat.result.includes('{}.constructor'),
+    `Blok anti-tamper (self defending) wajib dibuang:\n${decodedFlat.result}`
+  );
+  const flatOrder = ['LANGKAH-A', 'LANGKAH-B', 'LANGKAH-C'].map((tag) => decodedFlat.result.indexOf(tag));
+  assert(
+    flatOrder.every((idx) => idx !== -1) && flatOrder[0] < flatOrder[1] && flatOrder[1] < flatOrder[2],
+    `Badan case wajib dirangkai ulang sesuai string orde (A -> B -> C):\n${decodedFlat.result}`
+  );
+  assert(
+    decodedFlat.result.includes('banner();') && !decodedFlat.result.includes('guard();'),
+    'Fungsi asli yang dipakai wajib tetap ada, sisa pemanggilan guard wajib ikut terhapus'
+  );
 
   // 40. Uji Kontrol VPS & Terminal (.vps, .sh, $ shortcut) — Ketat Khusus Owner!
   // Admin grup & member biasa WAJIB ditolak!

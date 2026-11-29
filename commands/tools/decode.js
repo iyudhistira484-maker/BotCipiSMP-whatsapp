@@ -45,7 +45,7 @@ function buildAuditVerdict(decoded) {
   if (res.base64Blobs) parts.push(`${res.base64Blobs} blob base64`);
   if (res.orderStrings) parts.push(`${res.orderStrings} string orde flatten`);
   if (res.junkNumericObjects) parts.push(`${res.junkNumericObjects} objek junk`);
-  if (res.renamedArgs) parts.push(`${res.renamedArgs} argN`);
+  if (res.renamedArgs) parts.push(`${res.renamedArgs} parameter argN (cosmetic)`);
   if (res.dynamicEval) parts.push(`${res.dynamicEval} eval/atob`);
   const detail = parts.length > 0 ? parts.join(', ') : 'pola belum dikenali';
   return `struktur sisa ${res.structuralScore} (${detail})`;

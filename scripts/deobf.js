@@ -35,9 +35,9 @@ function formatResidue(residue) {
   if (residue.base64Blobs) parts.push(`${residue.base64Blobs} blob base64`);
   if (residue.orderStrings) parts.push(`${residue.orderStrings} string orde`);
   if (residue.junkNumericObjects) parts.push(`${residue.junkNumericObjects} objek junk`);
-  if (residue.renamedArgs) parts.push(`${residue.renamedArgs} argN`);
   if (residue.dynamicEval) parts.push(`${residue.dynamicEval} eval/atob`);
   if (residue.hexIdentifiers) parts.push(`${residue.hexIdentifiers} nama _0x`);
+  if (residue.renamedArgs) parts.push(`${residue.renamedArgs} parameter callback (argN, hasil humanizer kami)`);
   if (parts.length === 0) return 'tidak ada';
   return parts.join(', ');
 }
