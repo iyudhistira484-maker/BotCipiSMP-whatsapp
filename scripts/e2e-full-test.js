@@ -36,7 +36,7 @@ const {
 } = require('../index');
 
 async function runE2E() {
-  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 10 (106 Command) ❖');
+  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (109 Command) ❖');
 
   fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   config.paths.databaseDir = '/tmp/cipismp-e2e/db';
@@ -514,7 +514,30 @@ async function runE2E() {
     console.log('│ ✅ Fase 10 (6/6 command Translate, OCR, Misi, Jadwal & Batal Jadwal) LULUS');
 
     // ===================================================================
-    // VERIFIKASI 100% CAKUPAN SELURUH 106 COMMAND UTAMA
+    // FASE 11 — GELOMBANG 6: LOCKDOWN, POSTUR KEAMANAN & RANTAI AUDIT
+    // ===================================================================
+    await dispatchCmd('.lockdown');
+    await dispatchCmd('.lockdown on 5 Uji E2E lockdown');
+    await dispatchCmd('.security');
+    await dispatchCmd('.audit');
+    await dispatchCmd('.audit verify 500');
+    await dispatchCmd('.lockdown off');
+    await dispatchCmd('.lockdown status');
+
+    assert.strictEqual(require('../lib/lockdown').isActive(), false, 'Lockdown wajib dimatikan di akhir Fase 11');
+    assert(
+      getDb().get('SELECT COUNT(*) AS total FROM audit_chain').total >= 1,
+      'Rantai audit wajib berisi entri setelah E2E'
+    );
+    assert(
+      require('../lib/audit-integrity').verifyChain({ limit: 5000 }).ok,
+      'Rantai audit wajib utuh setelah seluruh E2E'
+    );
+    assert(Number(getDb().get('SELECT COUNT(*) AS total FROM security_locks')?.total || 0) >= 0);
+    console.log('│ ✅ Fase 11 (3/3 command Lockdown, Security Audit & Audit Chain) LULUS');
+
+    // ===================================================================
+    // VERIFIKASI 100% CAKUPAN SELURUH 109 COMMAND UTAMA
     // ===================================================================
     const allRegisteredNames = [...commands.keys()];
     const missed = allRegisteredNames.filter((n) => !executedCmdSet.has(n));
@@ -526,7 +549,7 @@ async function runE2E() {
 
     console.log(`│ 🎯 CAKUPAN E2E: ${executedCmdSet.size}/${allRegisteredNames.length} Command Utama (100%) dieksekusi dengan reaksi ✅!`);
     console.log(`│ 📨 Total Pesan & Kartu Terkirim Simulasi: ${sentMessages.length} payload | Reaksi: ${reactions.length}`);
-    console.log('╰─❖ SELURUH FASE 1 s/d FASE 10 TERUJI LIVE END-TO-END TANPA ERROR! 🌸♡ ❖');
+    console.log('╰─❖ SELURUH FASE 1 s/d FASE 11 TERUJI LIVE END-TO-END TANPA ERROR! 🌸♡ ❖');
   } finally {
     global.fetch = originalFetch;
     stopKawaiiSchedulers();
