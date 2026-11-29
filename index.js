@@ -1101,6 +1101,10 @@ function loadFeatureModules() {
     'kawaii.js',
     'server-watchdog.js',
     'weekly-report.js',
+    'warn.js',
+    'raid-guard.js',
+    'faq.js',
+    'command-stats.js',
   ];
 
   for (const fileName of optionalModules) {

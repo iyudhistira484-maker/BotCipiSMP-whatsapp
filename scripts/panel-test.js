@@ -358,15 +358,15 @@ async function main() {
     }
   });
 
-  // 6. Overview, Power, Runtime Switches, Pairing & 90-Command Registry
-  await step('Overview, Power, Runtime Switches & 90-Command Registry verified', async () => {
+  // 6. Overview, Power, Runtime Switches, Pairing & 98-Command Registry
+  await step('Overview, Power, Runtime Switches & 98-Command Registry verified', async () => {
     const ov = await req('/api/overview');
     assert.equal(ov.status, 200);
-    assert.equal(ov.data.overview.instance.commands.commandsCount, 90);
+    assert.equal(ov.data.overview.instance.commands.commandsCount, 98);
 
     const cmds = await req('/api/commands');
     assert.equal(cmds.status, 200);
-    assert.equal(cmds.data.commands.length, 90);
+    assert.equal(cmds.data.commands.length, 98);
 
     for (const ownerStrictName of ['tagall', 'hidetag', 'vps', 'sh']) {
       const cmdObj = cmds.data.commands.find((c) => c.name === ownerStrictName);
@@ -890,6 +890,109 @@ async function main() {
     assert.equal(ok.status, 200);
     assert.equal(ok.data.simulated, true, 'DRY_RUN membuat restore tersimulasi');
     assert.ok(ok.data.safetyBackup, 'restore wajib membuat backup pengaman');
+  });
+
+  // 24. Health diagnostics
+  await step('Health diagnostics endpoint reports all system checks', async () => {
+    const health = await req('/api/health');
+    assert.equal(health.status, 200);
+    const report = health.data.report;
+    assert.ok(report && report.total >= 10, 'Doctor wajib menjalankan minimal 10 pemeriksaan');
+    assert.ok(report.checks.some((c) => c.id === 'db_integrity' && c.status === 'ok'), 'Integritas SQLite wajib lolos');
+    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('98')), 'Doctor wajib melaporkan 98 command');
+    assert.equal(typeof report.healthy, 'boolean');
+  });
+
+  // 25. Statistik pemakaian command
+  await step('Command usage statistics tracked & served', async () => {
+    const commandStats = require('../lib/command-stats');
+    commandStats.recordCommand('menu');
+    commandStats.recordCommand('menu');
+    commandStats.recordCommand('ping');
+
+    const stats = await req('/api/stats/commands?days=7');
+    assert.equal(stats.status, 200);
+    assert.ok(stats.data.summary.today >= 3, 'Statistik hari ini wajib mencatat 3 pemakaian');
+    assert.ok(stats.data.top.some((r) => r.command === 'menu' && Number(r.count) >= 2), 'Top command wajib memuat menu');
+    assert.equal(stats.data.series.length, 7);
+  });
+
+  // 26. Status publik (tanpa login)
+  await step('Public /api/status & /status page available without auth', async () => {
+    const pub = await req('/api/status', { cookie: '' });
+    assert.equal(pub.status, 200);
+    assert.equal(pub.data.bot.commands, 98);
+    assert.ok(pub.data.community.members >= 1);
+    assert.ok(Array.isArray(pub.data.usage.topCommands));
+
+    const page = await req('/status', { cookie: '' });
+    assert.equal(page.status, 200);
+    assert.ok(String(page.data).includes('<!DOCTYPE html>'), '/status wajib mengembalikan HTML');
+    assert.ok(String(page.data).includes('Pemakaian Command'), '/status wajib memuat grafik pemakaian');
+    assert.ok(!String(page.data).includes('PANEL_PASSWORD'), '/status tidak boleh membocorkan env');
+  });
+
+  // 27. Cloud backup
+  await step('Cloud backup status & simulated upload via rclone layer', async () => {
+    const created = await req('/api/backups/create', { method: 'POST' });
+    assert.equal(created.status, 200);
+    const fileName = created.data.backup.fileName;
+
+    const status = await req('/api/backups/cloud');
+    assert.equal(status.status, 200);
+    assert.ok(status.data.status && typeof status.data.status.enabled === 'boolean');
+
+    // Saat cloud belum dikonfigurasi, upload wajib ditolak dengan pesan jelas
+    const offUpload = await req('/api/backups/cloud/upload', { method: 'POST', body: { file: fileName } });
+    assert.equal(offUpload.status, 400);
+    assert.equal(offUpload.data.reason, 'disabled');
+
+    const config = require('../config');
+    const prevEnabled = config.cloudBackup.enabled;
+    const prevRemote = config.cloudBackup.remote;
+    config.cloudBackup.enabled = true;
+    config.cloudBackup.remote = 'gdrive:CipiSMP-Backup';
+
+    const upload = await req('/api/backups/cloud/upload', { method: 'POST', body: { file: fileName } });
+    assert.equal(upload.status, 200, 'Upload cloud (DRY_RUN) wajib sukses');
+    assert.equal(upload.data.simulated, true, 'DRY_RUN membuat upload tersimulasi');
+    assert.ok(upload.data.recent.length >= 1, 'Riwayat upload wajib tercatat');
+
+    const missing = await req('/api/backups/cloud/upload', { method: 'POST', body: { file: 'tidak-ada.db' } });
+    assert.equal(missing.status, 400);
+    assert.equal(missing.data.reason, 'file_not_found');
+
+    config.cloudBackup.enabled = prevEnabled;
+    config.cloudBackup.remote = prevRemote;
+  });
+
+  // 28. Moderasi & anti-raid
+  await step('Moderation snapshot: warns, mutes, FAQ & anti-raid events', async () => {
+    const warnMod = require('../lib/warn');
+    const raidGuard = require('../lib/raid-guard');
+    const faqMod = require('../lib/faq');
+    const groupJid = '120363000000099@g.us';
+    const targetJid = '628990001111@s.whatsapp.net';
+
+    warnMod.addWarning({ groupJid, targetJid, actorJid: 'panel:admin', reason: 'uji panel' });
+    faqMod.addFaq({ groupJid, keywords: 'ip server', answer: 'play.cipismp.id', createdBy: 'panel:admin' });
+    await raidGuard.recordJoins({
+      groupJid,
+      participants: Array.from({ length: 8 }, (_, i) => `62899110${i}@s.whatsapp.net`),
+      notify: false,
+    });
+
+    const mod = await req('/api/moderation/summary');
+    assert.equal(mod.status, 200);
+    assert.ok(mod.data.moderation.warnings >= 1, 'Warn panel wajib terbaca');
+    assert.ok(mod.data.moderation.faqEntries >= 1, 'FAQ panel wajib terbaca');
+    assert.ok(mod.data.raidEvents.length >= 1, 'Event anti-raid wajib terbaca');
+    assert.ok(mod.data.warnings.some((w) => w.target_jid === targetJid));
+
+    const sec = await req('/api/security/status');
+    assert.equal(sec.status, 200);
+    assert.ok(sec.data.moderation && typeof sec.data.moderation.warnings === 'number', 'Security status wajib memuat ringkasan moderasi');
+    assert.ok(Array.isArray(sec.data.raidEvents));
   });
 
   await stopControlPanelServer();

@@ -1168,6 +1168,7 @@
   }
 
   async function loadStorageView() {
+    loadCloudBackup().catch(() => {});
     const data = await api('/api/backups');
     const st = data.storage || {};
     $('backupRotationSub').textContent = `Schedule: ${data.cronSchedule} WIB · Keep last ${data.keepLast}`;
@@ -1336,6 +1337,162 @@
       .join('');
   }
 
+  // ─── Health (Doctor), Statistik Command, Cloud Backup, Moderasi & Anti-Raid ───
+  function renderKvList(targetId, rows) {
+    const el = $(targetId);
+    if (!el) return;
+    el.innerHTML = rows
+      .map(([k, v]) => `<div class="kv-row"><span class="kv-key">${escapeHtml(k)}</span><span class="kv-val">${escapeHtml(v)}</span></div>`)
+      .join('');
+  }
+
+  async function loadDoctor() {
+    const res = await api('/api/health');
+    const report = res.report || {};
+    const badge = $('doctorSummaryBadge');
+    if (badge) {
+      badge.textContent = report.healthy ? 'HEALTHY' : `${report.fail || 0} FAIL`;
+      badge.className = `badge ${report.healthy ? 'accent' : ''}`;
+    }
+    const rows = (report.checks || []).map((c) => [`${String(c.status || '').toUpperCase()} - ${c.label}`, `${c.detail} (${c.ms}ms)`]);
+    rows.push(['Ringkasan', `${report.ok || 0} OK · ${report.warn || 0} peringatan · ${report.fail || 0} gagal`]);
+    renderKvList('doctorList', rows);
+    return report;
+  }
+
+  async function loadCommandStats() {
+    const data = await api('/api/stats/commands?days=14');
+    const summary = data.summary || {};
+    const badge = $('commandStatsSummary');
+    if (badge) {
+      badge.textContent = `Hari ini ${formatNumber(summary.today || 0)} · total ${formatNumber(summary.allTime || 0)} · ${summary.distinctCommands || 0} command`;
+    }
+    const series = data.series || [];
+    const max = Math.max(1, ...series.map((p) => Number(p.total) || 0));
+    const barsEl = $('commandBars');
+    if (barsEl) {
+      barsEl.innerHTML = series
+        .map((p) => {
+          const pct = Math.max(3, Math.round(((Number(p.total) || 0) / max) * 100));
+          return `<div class="command-bar-col" title="${escapeHtml(p.day)}: ${Number(p.total) || 0}">
+            <div class="command-bar" style="height:${pct}%"></div>
+            <span class="command-bar-label">${escapeHtml(String(p.day || '').slice(8, 10))}</span>
+          </div>`;
+        })
+        .join('');
+    }
+    const body = $('topCommandsTableBody');
+    if (body) {
+      const rows = data.top || [];
+      body.innerHTML = rows.length
+        ? rows
+            .map(
+              (r) =>
+                `<tr><td><code>.${escapeHtml(r.command)}</code></td><td>${formatNumber(Number(r.count) || 0)}</td></tr>`
+            )
+            .join('')
+        : '<tr><td colspan="2" class="empty-cell">Belum ada data pemakaian command.</td></tr>';
+    }
+    return data;
+  }
+
+  async function loadCloudBackup() {
+    const data = await api('/api/backups/cloud');
+    const st = data.status || {};
+    const badge = $('cloudBackupBadge');
+    if (badge) {
+      badge.textContent = st.enabled ? (st.configured ? 'ACTIVE' : 'NO REMOTE') : 'DISABLED';
+      badge.className = `badge ${st.enabled && st.configured ? 'accent' : ''}`;
+    }
+    renderKvList('cloudBackupKv', [
+      ['Status', st.enabled ? 'Aktif' : 'Nonaktif (BACKUP_CLOUD_ENABLED=false)'],
+      ['Remote rclone', st.remote || '-'],
+      ['Mode', st.dryRun ? 'DRY-RUN (simulasi)' : 'Produksi'],
+      ['Terunggah', `${st.uploaded || 0} file · gagal ${st.failed || 0}`],
+      ['Total ukuran', formatBytes(st.totalBytes || 0)],
+      ['Upload terakhir', st.lastUploadAt ? formatTimeShort({ epoch: st.lastUploadAt }) + ' WIB' : '-'],
+    ]);
+    const body = $('cloudBackupTableBody');
+    if (body) {
+      const rows = data.recent || [];
+      body.innerHTML = rows.length
+        ? rows
+            .map((r) => {
+              const ok = ['uploaded', 'simulated'].includes(r.status);
+              return `<tr>
+                <td class="mono">${formatTimeShort({ epoch: r.uploaded_at })}</td>
+                <td class="mono">${escapeHtml(r.file_name)}</td>
+                <td class="mono ellipsis">${escapeHtml(r.remote || '-')}</td>
+                <td>${formatBytes(r.size_bytes)}</td>
+                <td><span class="badge ${ok ? 'accent' : ''}">${escapeHtml(r.status)}</span></td>
+              </tr>`;
+            })
+            .join('')
+        : '<tr><td colspan="5" class="empty-cell">Belum ada riwayat upload cloud.</td></tr>';
+    }
+    return data;
+  }
+
+  async function loadModerationExtra() {
+    const data = await api('/api/moderation/summary');
+    const mod = data.moderation || {};
+    const raid = data.raid || {};
+    renderKvList('moderationSummaryKv', [
+      ['Warn aktif', String(mod.warnings || 0)],
+      ['Member di-mute', String(mod.muted || 0)],
+      ['Entri FAQ', String(mod.faqEntries || 0)],
+      ['Voucher dibuat', String(mod.vouchers || 0)],
+      ['Referral tercatat', String(mod.referrals || 0)],
+    ]);
+    const raidBadge = $('raidGuardBadge');
+    if (raidBadge) {
+      raidBadge.textContent = raid.enabled ? `GUARD: ${raid.threshold}/${raid.windowSec}s` : 'DISABLED';
+      raidBadge.className = `badge ${raid.enabled ? 'accent' : ''}`;
+    }
+    renderKvList('raidGuardKv', [
+      ['Status', raid.enabled ? 'Aktif' : 'Nonaktif'],
+      ['Ambang join', `${raid.threshold || 0} member / ${raid.windowSec || 0} detik`],
+      ['Auto-kick', raid.autoKick ? 'Aktif' : 'Nonaktif'],
+      ['Join terpantau', String(raid.recentJoins ?? 0)],
+    ]);
+
+    const warnBody = $('warningsTableBody');
+    if (warnBody) {
+      const rows = data.warnings || [];
+      warnBody.innerHTML = rows.length
+        ? rows
+            .map(
+              (w) => `<tr>
+                <td class="mono ellipsis">${escapeHtml(String(w.group_jid || '').split('@')[0])}</td>
+                <td class="mono">${escapeHtml(String(w.target_jid || '').split('@')[0])}</td>
+                <td class="ellipsis">${escapeHtml(w.reason || '-')}</td>
+                <td class="mono">${formatTimeShort({ epoch: w.created_at })}</td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="4" class="empty-cell">Belum ada peringatan aktif.</td></tr>';
+    }
+
+    const raidBody = $('raidEventsTableBody');
+    if (raidBody) {
+      const rows = data.raidEvents || [];
+      raidBody.innerHTML = rows.length
+        ? rows
+            .map(
+              (ev) => `<tr>
+                <td class="mono">${formatTimeShort({ epoch: ev.created_at })}</td>
+                <td class="mono ellipsis">${escapeHtml(String(ev.group_jid || '').split('@')[0])}</td>
+                <td>${Number(ev.joins) || 0}</td>
+                <td>${Number(ev.window_sec) || 0}s</td>
+                <td><span class="badge ${ev.action === 'kick' ? 'accent' : ''}">${escapeHtml(ev.action || '-')}</span></td>
+              </tr>`
+            )
+            .join('')
+        : '<tr><td colspan="5" class="empty-cell">Tidak ada insiden anti-raid.</td></tr>';
+    }
+    return data;
+  }
+
   async function loadSecurityView() {
     const data = await api('/api/security/status');
     state.security = data;
@@ -1368,6 +1525,7 @@
 
     renderSessions(data.sessions || [], data.currentJti);
     renderTerminalAudit(data.terminalAudit?.latest || []);
+    await loadModerationExtra().catch(() => {});
   }
 
   // ─── VPS Host Control & Full Interactive PTY Terminal (xterm.js + WebSocket) ───
@@ -1947,7 +2105,7 @@
       } else if (viewName === 'vps') {
         await loadVpsView(false);
       } else if (viewName === 'runtime') {
-        await Promise.all([loadOverview(), loadCommandsView(), loadIncidentsView(), loadWeeklyReport()]);
+        await Promise.all([loadOverview(), loadCommandsView(), loadIncidentsView(), loadWeeklyReport(), loadDoctor(), loadCommandStats()]);
       } else if (viewName === 'minecraft') {
         await loadMinecraftView();
       } else if (viewName === 'users') {
@@ -2509,6 +2667,27 @@
         toast(err.message, 'error');
       }
     });
+
+    // ─── Health, Statistik Command, Cloud Backup & Moderasi ───
+    $('btnRunDoctor').addEventListener('click', async () => {
+      try {
+        const report = await loadDoctor();
+        toast(report.healthy ? 'Sistem sehat: semua pemeriksaan lulus' : `Diagnostik: ${report.fail} gagal, ${report.warn} peringatan`);
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+    $('btnRefreshStats').addEventListener('click', () => loadCommandStats().catch((e) => toast(e.message, 'error')));
+    $('btnCloudUpload').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/backups/cloud/upload', { method: 'POST', body: {} });
+        toast(res.simulated ? 'Upload disimulasikan (DRY_RUN)' : `Backup ${res.file} terunggah ke cloud`);
+        await loadCloudBackup();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+    $('btnRefreshModeration').addEventListener('click', () => loadModerationExtra().catch((e) => toast(e.message, 'error')));
 
     // ─── Security & 2FA ───
     $('btnRefreshSecurity').addEventListener('click', () => loadSecurityView().catch((e) => toast(e.message, 'error')));

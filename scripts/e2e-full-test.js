@@ -36,7 +36,7 @@ const {
 } = require('../index');
 
 async function runE2E() {
-  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 7 (79 Command) ❖');
+  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 8 (98 Command) ❖');
 
   fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   config.paths.databaseDir = '/tmp/cipismp-e2e/db';
@@ -450,6 +450,28 @@ async function runE2E() {
     console.log('│ ✅ Fase 7 (17/17 command Ban, Self/Public, Maintenance, VIP, Eval, Logs, VPS/Terminal, Restart & Whitelist) LULUS');
 
     // ===================================================================
+    // FASE 8 — GELOMBANG 4: WARN, ANTI-RAID, FAQ, VOUCHER, REFERRAL & DOCTOR
+    // ===================================================================
+    await dispatchCmd('.warn spam tautan uji E2E', { mentions: [memberJid] });
+    await dispatchCmd('.warnlist');
+    await dispatchCmd('.unwarn', { mentions: [memberJid] });
+    await dispatchCmd('.faq tambah ip server, alamat server | play.cipismp.id');
+    await dispatchCmd('.faq');
+    await dispatchCmd('.voucher buat 500 2 24 uji e2e');
+    await dispatchCmd('.voucher daftar');
+    await dispatchCmd('.redeem CP-SALAH1');
+    await dispatchCmd('.ajak');
+    await dispatchCmd('.pakai SALAH1');
+    await dispatchCmd('.doctor');
+
+    const voucherRow = getDb().get('SELECT * FROM vouchers ORDER BY created_at DESC LIMIT 1');
+    assert(voucherRow && voucherRow.coins === 500 && voucherRow.quota === 2, 'Voucher E2E wajib tersimpan di DB');
+    assert(getDb().get('SELECT COUNT(*) AS total FROM faq_entries WHERE enabled = 1').total >= 1, 'FAQ E2E wajib tersimpan');
+    assert(getDb().get('SELECT COUNT(*) AS total FROM referral_codes').total >= 1, 'Kode referral wajib dibuat saat .ajak');
+    assert(getDb().get('SELECT COALESCE(SUM(count),0) AS total FROM command_stats').total > 0, 'Statistik command wajib bertambah selama E2E');
+    console.log('│ ✅ Fase 8 (11/11 command Warn, Unwarn, FAQ, Voucher, Redeem, Ajak, Pakai & Doctor) LULUS');
+
+    // ===================================================================
     // VERIFIKASI 100% CAKUPAN SELURUH 79 COMMAND UTAMA
     // ===================================================================
     const allRegisteredNames = [...commands.keys()];
@@ -462,7 +484,7 @@ async function runE2E() {
 
     console.log(`│ 🎯 CAKUPAN E2E: ${executedCmdSet.size}/${allRegisteredNames.length} Command Utama (100%) dieksekusi dengan reaksi ✅!`);
     console.log(`│ 📨 Total Pesan & Kartu Terkirim Simulasi: ${sentMessages.length} payload | Reaksi: ${reactions.length}`);
-    console.log('╰─❖ SELURUH FASE 1 s/d FASE 7 TERUJI LIVE END-TO-END TANPA ERROR! 🌸♡ ❖');
+    console.log('╰─❖ SELURUH FASE 1 s/d FASE 8 TERUJI LIVE END-TO-END TANPA ERROR! 🌸♡ ❖');
   } finally {
     global.fetch = originalFetch;
     stopKawaiiSchedulers();
