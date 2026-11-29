@@ -398,7 +398,10 @@
       throw new Error(data.error || 'Sesi berakhir, silakan login ulang.');
     }
     if (!res.ok || data.ok === false) {
-      throw new Error(data.error || data.output || `Request failed (${res.status})`);
+      const apiErr = new Error(data.error || data.output || `Request failed (${res.status})`);
+      apiErr.data = data;
+      apiErr.status = res.status;
+      throw apiErr;
     }
     return data;
   }
@@ -1208,6 +1211,7 @@
           `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(b.sha256Short)}</td>` +
           `<td class="mono cell-nowrap">${escapeHtml(b.createdWib)}</td>` +
           `<td class="cell-nowrap"><a class="btn btn-sm" href="/api/backups/download?file=${encodeURIComponent(b.name)}${tokenParam}">Download .db</a></td>` +
+          `<td class="cell-nowrap"><button type="button" class="btn btn-sm btn-restore" data-backup="${escapeHtml(b.name)}">Restore</button></td>` +
           `</tr>`
       )
       .join('');
@@ -1234,6 +1238,136 @@
           `</tr>`
       )
       .join('');
+  }
+
+  // ─── Server Incidents (Watchdog) ───
+  async function loadIncidentsView() {
+    const data = await api('/api/minecraft/incidents?limit=25');
+    const wd = data.watchdog || {};
+    const kv = [
+      ['Watchdog', wd.enabled ? (wd.running ? 'AKTIF' : 'SIAP (belum berjalan)') : 'NONAKTIF'],
+      ['Interval probe', `${Math.round((wd.intervalMs || 60000) / 1000)} detik`],
+      ['Auto-restart', wd.autoRestart ? 'ON' : 'OFF'],
+      ['Ambang RAM', `${wd.memoryAlertPct || 90}%`],
+      ['Probe terakhir', wd.lastTickAt ? formatTimeShort({ timestamp: wd.lastTickAt }) : 'belum ada'],
+      ['Insiden terbuka', String((wd.openIncidents || []).length)],
+    ];
+    $('watchdogStatusKv').innerHTML = kv
+      .map(([k, v]) => `<div class="kv-row"><span class="kv-key">${escapeHtml(k)}</span><span class="kv-val">${escapeHtml(v)}</span></div>`)
+      .join('');
+
+    const tbody = $('incidentsTableBody');
+    if (!data.incidents.length) {
+      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:14px;">Belum ada insiden tercatat.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = data.incidents
+      .map(
+        (inc) =>
+          `<tr>` +
+          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(formatTimeShort({ timestamp: inc.detectedAt }))}</td>` +
+          `<td class="cell-nowrap"><span class="badge">${escapeHtml(inc.kind)}</span></td>` +
+          `<td class="cell-nowrap"><span class="badge ${inc.severity === 'critical' ? 'danger' : 'accent'}">${escapeHtml(inc.severity)}</span></td>` +
+          `<td>${escapeHtml(inc.message)}</td>` +
+          `<td class="cell-nowrap">${escapeHtml(inc.actionTaken || (inc.resolvedAt ? 'pulih' : '-'))}</td>` +
+          `<td class="cell-nowrap">${
+            inc.resolvedAt ? '<span class="badge">closed</span>' : `<button type="button" class="btn btn-sm btn-resolve-incident" data-id="${inc.id}">Resolve</button>`
+          }</td>` +
+          `</tr>`
+      )
+      .join('');
+  }
+
+  // ─── Weekly Report ───
+  async function loadWeeklyReport() {
+    const data = await api('/api/report/weekly');
+    const text = (data.last && data.last.text) || (data.preview && data.preview.text) || 'Belum ada raport.';
+    const header = data.last
+      ? `Raport terakhir: ${formatTimeShort({ timestamp: data.last.generatedAt })} · cron ${data.cron} WIB\n\n`
+      : `Belum pernah dikirim · cron ${data.cron} WIB\n\n`;
+    $('weeklyReportText').textContent = header + text;
+  }
+
+  // ─── Security (2FA + Sessions + Terminal Audit) ───
+  function renderSessions(sessions, currentJti) {
+    const tbody = $('sessionsTableBody');
+    if (!sessions || !sessions.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">Belum ada sesi tercatat.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = sessions
+      .map((sess) => {
+        const isCurrent = sess.jti === currentJti;
+        const status = sess.revoked ? 'revoked' : isCurrent ? 'this device' : 'active';
+        return (
+          `<tr>` +
+          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(formatTimeShort({ timestamp: sess.lastSeen }))}</td>` +
+          `<td class="mono cell-nowrap">${escapeHtml(sess.ip || '-')}</td>` +
+          `<td class="mono" style="max-width:320px; overflow:hidden; text-overflow:ellipsis;">${escapeHtml((sess.userAgent || '-').slice(0, 90))}</td>` +
+          `<td class="cell-nowrap"><span class="badge ${sess.revoked ? '' : 'accent'}">${escapeHtml(status)}</span></td>` +
+          `<td class="cell-nowrap">${
+            sess.revoked ? '' : `<button type="button" class="btn btn-sm btn-revoke-session" data-jti="${escapeHtml(sess.jti)}">Revoke</button>`
+          }</td>` +
+          `</tr>`
+        );
+      })
+      .join('');
+  }
+
+  function renderTerminalAudit(entries) {
+    const tbody = $('terminalAuditTableBody');
+    if (!entries || !entries.length) {
+      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">Belum ada aktivitas terminal.</td></tr>`;
+      return;
+    }
+    tbody.innerHTML = entries
+      .map(
+        (entry) =>
+          `<tr>` +
+          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(formatTimeShort({ timestamp: entry.createdAt }))}</td>` +
+          `<td class="cell-nowrap"><span class="badge">${escapeHtml(entry.source)}</span></td>` +
+          `<td class="mono cell-nowrap">${escapeHtml(entry.actorJid || '-')}</td>` +
+          `<td class="mono" style="max-width:420px; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(entry.command)}</td>` +
+          `<td class="cell-nowrap">${
+            entry.blocked ? '<span class="badge danger">blocked</span>' : escapeHtml(entry.exitCode === null || entry.exitCode === undefined ? '-' : String(entry.exitCode))
+          }</td>` +
+          `</tr>`
+      )
+      .join('');
+  }
+
+  async function loadSecurityView() {
+    const data = await api('/api/security/status');
+    state.security = data;
+    $('twoFaBadge').textContent = data.enabled ? 'ENABLED' : 'DISABLED';
+    $('twoFaBadge').className = `badge ${data.enabled ? 'accent' : ''}`;
+
+    const kv = [
+      ['Status 2FA', data.enabled ? 'Aktif' : 'Belum aktif'],
+      ['Diaktifkan', data.enabledAt ? formatTimeShort({ timestamp: data.enabledAt }) : '-'],
+      ['Sesi aktif', String(data.sessionsActive ?? 0)],
+      ['Epoch sesi', String(data.sessionEpoch ?? 1)],
+    ];
+    $('twoFaStatusKv').innerHTML = kv
+      .map(([k, v]) => `<div class="kv-row"><span class="kv-key">${escapeHtml(k)}</span><span class="kv-val">${escapeHtml(v)}</span></div>`)
+      .join('');
+
+    $('btnStart2fa').classList.toggle('hidden', Boolean(data.enabled));
+    $('btnDisable2fa').classList.toggle('hidden', !data.enabled);
+    $('twoFaSetupBox').classList.add('hidden');
+    $('twoFaSecret').textContent = '';
+
+    const statusKv = [
+      ['Total audit terminal', String(data.terminalAudit?.total ?? 0)],
+      ['Aktor panel', state.overview?.panel?.username || 'admin'],
+      ['Device terdaftar', String((data.sessions || []).length)],
+    ];
+    $('securityStatusKv').innerHTML = statusKv
+      .map(([k, v]) => `<div class="kv-row"><span class="kv-key">${escapeHtml(k)}</span><span class="kv-val">${escapeHtml(v)}</span></div>`)
+      .join('');
+
+    renderSessions(data.sessions || [], data.currentJti);
+    renderTerminalAudit(data.terminalAudit?.latest || []);
   }
 
   // ─── VPS Host Control & Full Interactive PTY Terminal (xterm.js + WebSocket) ───
@@ -1813,7 +1947,7 @@
       } else if (viewName === 'vps') {
         await loadVpsView(false);
       } else if (viewName === 'runtime') {
-        await Promise.all([loadOverview(), loadCommandsView()]);
+        await Promise.all([loadOverview(), loadCommandsView(), loadIncidentsView(), loadWeeklyReport()]);
       } else if (viewName === 'minecraft') {
         await loadMinecraftView();
       } else if (viewName === 'users') {
@@ -1824,6 +1958,8 @@
         await loadStorageView();
       } else if (viewName === 'audit') {
         await loadAuditView();
+      } else if (viewName === 'security') {
+        await loadSecurityView();
       }
     } catch (err) {
       toast(err.message, 'error');
@@ -1950,18 +2086,26 @@
       e.preventDefault();
       $('authError').classList.add('hidden');
       try {
+        const totpValue = ($('loginTotp').value || '').trim();
         const loginData = await api('/api/auth/login', {
           method: 'POST',
           body: {
             username: $('loginUsername').value.trim(),
             password: $('loginPassword').value,
+            totp: totpValue || undefined,
           },
         });
         if (loginData.token) saveToken(loginData.token);
         $('loginPassword').value = '';
+        $('loginTotp').value = '';
+        $('loginTotpField').classList.add('hidden');
         hideAuthGate();
         await initializeDashboard();
       } catch (err) {
+        if (err.data && err.data.requires2fa) {
+          $('loginTotpField').classList.remove('hidden');
+          $('loginTotp').focus();
+        }
         $('authError').textContent = err.message;
         $('authError').classList.remove('hidden');
       }
@@ -2330,6 +2474,123 @@
     // Audit View
     $('auditCategorySelect').addEventListener('change', () => loadAuditView().catch((e) => toast(e.message, 'error')));
     $('btnRefreshAudit').addEventListener('click', () => loadAuditView().catch((e) => toast(e.message, 'error')));
+
+    // ─── Watchdog & Weekly Report ───
+    $('btnRefreshIncidents').addEventListener('click', () => loadIncidentsView().catch((e) => toast(e.message, 'error')));
+    $('btnWatchdogTick').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/minecraft/watchdog', { method: 'POST' });
+        const kinds = (res.events || []).map((e) => e.kind).join(', ') || 'tidak ada perubahan';
+        toast(`Probe selesai: ${kinds}`);
+        await loadIncidentsView();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('incidentsTableBody').addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('.btn-resolve-incident');
+      if (!btn) return;
+      try {
+        await api('/api/minecraft/incidents/resolve', { method: 'POST', body: { id: Number(btn.dataset.id) } });
+        toast('Insiden ditandai selesai');
+        await loadIncidentsView();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('btnSendWeekly').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/report/weekly/send', { method: 'POST' });
+        toast(`Raport dikirim ke ${res.delivered || 0} owner`);
+        await loadWeeklyReport();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    // ─── Security & 2FA ───
+    $('btnRefreshSecurity').addEventListener('click', () => loadSecurityView().catch((e) => toast(e.message, 'error')));
+
+    $('btnStart2fa').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/security/2fa/setup', { method: 'POST' });
+        $('twoFaSetupBox').classList.remove('hidden');
+        $('twoFaSecret').textContent = res.manualKey || res.secret;
+        toast('Scan secret di authenticator, lalu masukkan kodenya');
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('twoFaEnableForm').addEventListener('submit', async (ev) => {
+      ev.preventDefault();
+      try {
+        await api('/api/security/2fa/enable', { method: 'POST', body: { code: $('twoFaCodeInput').value.trim() } });
+        $('twoFaCodeInput').value = '';
+        toast('2FA aktif');
+        await loadSecurityView();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('btnDisable2fa').addEventListener('click', async () => {
+      const code = window.prompt('Masukkan kode 6 digit yang sedang berlaku untuk menonaktifkan 2FA:');
+      if (!code) return;
+      try {
+        await api('/api/security/2fa/disable', { method: 'POST', body: { code: code.trim() } });
+        toast('2FA dinonaktifkan');
+        await loadSecurityView();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    $('btnLogoutAll').addEventListener('click', () => {
+      askConfirm('Logout Semua Device', 'Semua sesi panel (termasuk perangkat ini) akan dicabut dan kamu harus login ulang.', async () => {
+        try {
+          await api('/api/security/logout-all', { method: 'POST' });
+          saveToken('');
+          showAuthGate();
+          toast('Semua sesi dicabut');
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
+
+    $('sessionsTableBody').addEventListener('click', async (ev) => {
+      const btn = ev.target.closest('.btn-revoke-session');
+      if (!btn) return;
+      try {
+        await api('/api/security/sessions/revoke', { method: 'POST', body: { jti: btn.dataset.jti } });
+        toast('Sesi dicabut');
+        await loadSecurityView();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+
+    // ─── Restore backup (storage) ───
+    $('backupsTableBody').addEventListener('click', (ev) => {
+      const btn = ev.target.closest('.btn-restore');
+      if (!btn) return;
+      const file = btn.dataset.backup;
+      askConfirm('Restore Database', `Database aktif akan diganti dengan ${file}. Backup pengaman otomatis dibuat lebih dulu, lalu bot dimuat ulang.`, async () => {
+        try {
+          const res = await api('/api/backups/restore', {
+            method: 'POST',
+            body: { file, confirm: 'RESTORE' },
+          });
+          toast(res.simulated ? 'Restore disimulasikan (DRY-RUN)' : 'Restore berhasil, bot dimuat ulang…');
+          await loadStorageView();
+        } catch (err) {
+          toast(err.message, 'error');
+        }
+      });
+    });
 
     // VPS Host Control & Full Interactive PTY Terminal View
     const vpsExecForm = $('vpsExecForm');

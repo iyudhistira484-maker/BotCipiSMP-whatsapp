@@ -202,6 +202,8 @@ const config = {
       /\]: (?:System chat:\s*)?([A-Za-z0-9_. ]{2,36}) joined the game/,
     leaveRegex:
       /\]: (?:System chat:\s*)?([A-Za-z0-9_. ]{2,36}) left the game/,
+    // Beberapa setup Geyser+Floodgate butuh awalan titik pada `whitelist add .Nama`
+    whitelistBedrockPrefix: parseBool(process.env.MC_WHITELIST_BEDROCK_PREFIX, false),
     verifyCodeTtlMs: 10 * 60 * 1000, // Masa berlaku kode verifikasi .link (10 menit)
     dailyRewardLimit: Number(process.env.MC_DAILY_REWARD_LIMIT || 3),
     rewards: {
@@ -331,6 +333,43 @@ const config = {
     keepLast: 7, // Simpan 7 backup terakhir
   },
 
+  // Watchdog server Minecraft: deteksi mati/lag/high-RAM & auto-restart + lapor Owner
+  watchdog: {
+    enabled: parseBool(process.env.MC_WATCHDOG_ENABLED, true),
+    intervalMs: Math.max(30000, Number(process.env.MC_WATCHDOG_INTERVAL_MS || 60000)),
+    memoryAlertPct: Number(process.env.MC_WATCHDOG_MEM_PCT || 90),
+    autoRestart: parseBool(process.env.MC_WATCHDOG_AUTO_RESTART, true),
+    restartCooldownMs: Number(process.env.MC_WATCHDOG_RESTART_COOLDOWN_MS || 10 * 60 * 1000),
+    notifyOwner: parseBool(process.env.MC_WATCHDOG_NOTIFY, true),
+    offlineStrikes: Math.max(1, Number(process.env.MC_WATCHDOG_OFFLINE_STRIKES || 2)),
+  },
+
+  // Pemindai tautan penipuan (shortlink, domain judi/phishing, IP literal, punycode)
+  antiscam: {
+    enabled: parseBool(process.env.ANTISCAM_ENABLED, true),
+    resolveShortlinks: parseBool(process.env.ANTISCAM_RESOLVE, true),
+    resolveTimeoutMs: Number(process.env.ANTISCAM_RESOLVE_TIMEOUT_MS || 4000),
+    maxResolveHops: 5,
+    blockedHosts: String(process.env.ANTISCAM_BLOCKED_HOSTS || '')
+      .split(',')
+      .map((s) => s.trim().toLowerCase())
+      .filter(Boolean),
+  },
+
+  // Tiket: SLA, eskalasi, auto-close, dan rating pelapor
+  tickets: {
+    slaHours: Number(process.env.TICKET_SLA_HOURS || 24),
+    autoCloseHours: Number(process.env.TICKET_AUTOCLOSE_HOURS || 72),
+    ratingEnabled: parseBool(process.env.TICKET_RATING_ENABLED, true),
+    sweepIntervalMs: Number(process.env.TICKET_SWEEP_INTERVAL_MS || 10 * 60 * 1000),
+  },
+
+  // Raport mingguan otomatis (WA + panel)
+  report: {
+    enabled: parseBool(process.env.WEEKLY_REPORT_ENABLED, true),
+    weeklyCron: process.env.WEEKLY_REPORT_CRON || '0 8 * * 1', // Senin 08:00 WIB
+  },
+
   // Cipi Panel (Web Control Dashboard bergaya Pterodactyl)
   panel: {
     enabled: parseBool(process.env.PANEL_ENABLED, true),
@@ -340,6 +379,7 @@ const config = {
     password: process.env.PANEL_PASSWORD || '',
     sessionSecret: process.env.PANEL_SESSION_SECRET || '',
     sessionTtlMs: 12 * 60 * 60 * 1000, // 12 jam
+    require2fa: parseBool(process.env.PANEL_2FA_REQUIRED, false),
   },
 
   // Path Direktori

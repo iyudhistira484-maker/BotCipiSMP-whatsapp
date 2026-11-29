@@ -1,5 +1,6 @@
 const config = require('../../config');
 const { unlinkAccount } = require('../../lib/bridge');
+const { removeWhitelistForJid } = require('../../lib/mc-whitelist');
 const { formatSuccess, formatError, mono, keep } = require('../../lib/smallcaps');
 
 module.exports = {
@@ -27,9 +28,15 @@ module.exports = {
       return;
     }
 
+    // Cabut juga akses whitelist di server agar akun lama tidak bisa masuk lagi
+    const wl = await removeWhitelistForJid(ctx.senderJid).catch(() => null);
+
     await ctx.reply(
       formatSuccess('Tautan Akun Dilepas', [
         `Tautan dengan akun Minecraft ${keep(res.previousUsername)} telah berhasil dilepas ✿`,
+        wl && wl.ok
+          ? `Whitelist server untuk akun itu juga sudah dicabut ✓`
+          : 'Whitelist server belum bisa dicabut otomatis — Owner dapat mencabutnya manual lewat panel.',
         `Kamu bisa menautkan akun lagi kapan saja lewat ${mono(`${p}link <username>`)} ♡`,
       ])
     );

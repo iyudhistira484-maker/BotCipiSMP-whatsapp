@@ -166,6 +166,7 @@ const {
   deleteScheduledEvent,
   fireScheduledEvent,
   createSupportTicket,
+  closeSupportTicket,
   replySupportTicket,
   handleDiscordTicketIncoming,
   ensureUserDailyQuests,
@@ -2280,22 +2281,184 @@ async function run() {
     message: { conversation: '.sh reset' },
   });
 
+
+  // 41. Fitur Gelombang 3 — Auto-whitelist, Watchdog, Pemindai Tautan, SLA Tiket,
+  //     Audit Terminal, 2FA Panel, Raport Mingguan, & Restore Backup.
+  const mcWhitelist = require('../lib/mc-whitelist');
+  const linkScanner = require('../lib/link-scanner');
+  const watchdog = require('../lib/server-watchdog');
+  const terminalAudit = require('../lib/terminal-audit');
+  const panel2fa = require('../lib/panel-2fa');
+  const weeklyReport = require('../lib/weekly-report');
+  const { restoreBackup, listBackups } = require('../lib/backup');
+
+  // a) Auto-whitelist setelah .link terverifikasi
+  const wlJid = '628900001111@s.whatsapp.net';
+  getDb().run(
+    'INSERT OR REPLACE INTO links (jid, mc_username, mc_normalized, is_bedrock, status, updated_at) VALUES (?,?,?,?,?,?)',
+    [wlJid, 'Cello', 'cello', 0, 'verified', Date.now()]
+  );
+  const wlCommands = [];
+  const wlRes = await mcWhitelist.syncWhitelistForJid(wlJid, {
+    send: async (cmd) => {
+      wlCommands.push(cmd);
+      return { ok: true, via: 'fake', response: 'Added Cello' };
+    },
+  });
+  assert(wlRes.ok && wlRes.status === 'added', 'Auto-whitelist wajib sukses saat server merespons OK');
+  assert(wlCommands[0] === 'whitelist add Cello', 'Perintah pertama wajib whitelist add <nama>');
+  assert(wlCommands[1] === 'whitelist reload', 'Setelah menambah, whitelist reload wajib dikirim');
+  assert.strictEqual(mcWhitelist.getWhitelistState(wlJid).status, 'added', 'Status whitelist wajib tersimpan di DB');
+  const wlAgain = await mcWhitelist.syncWhitelistForJid(wlJid, {
+    send: async () => {
+      throw new Error('tidak boleh dipanggil ulang');
+    },
+  });
+  assert.strictEqual(wlAgain.status, 'already_added', 'Sync ulang wajib idempoten (tidak menembak server dua kali)');
+
+  const wlFail = await mcWhitelist.syncWhitelistForJid('628900002222@s.whatsapp.net', {
+    send: async () => ({ ok: false, error: 'server offline' }),
+  });
+  assert.strictEqual(wlFail.status, 'not_linked', 'Akun tanpa tautan tidak boleh masuk whitelist');
+
+  // b) Pemindai tautan penipuan (shortlink -> judi)
+  const shortScan = await linkScanner.scanMessageLinks('ikut yuk https://bit.ly/promo', {
+    fetchImpl: async () => ({ status: 301, headers: { get: () => 'https://maxwin77.com/daftar' } }),
+  });
+  assert(shortScan.blocked, 'Shortlink yang mengarah ke domain judi wajib diblokir');
+  assert.strictEqual(linkScanner.inspectUrl('http://45.12.3.4/login').code, 'ip_literal', 'URL ber-IP wajib dicurigai');
+  assert.strictEqual(linkScanner.inspectUrl('https://youtu.be/abc').verdict, 'allow', 'YouTube biasa tidak boleh diblokir');
+  const safeScan = await linkScanner.scanMessageLinks('nonton https://youtu.be/abc', {});
+  assert(!safeScan.blocked, 'Tautan aman tidak boleh diblokir pemindai');
+
+  // c) Watchdog server: 2 strike -> insiden + auto-restart, lalu pulih
+  const downDeps = {
+    isPteroConfigured: () => true,
+    getServerResources: async () => ({ current_state: 'offline', resources: { memory_bytes: 0, memory_limit_bytes: 2048, cpu_absolute: 0 } }),
+    executeMinecraftCommand: async () => ({ ok: false, error: 'ECONNREFUSED' }),
+    sendPowerSignal: async (sig) => ({ ok: true, dryRun: true, signal: sig }),
+  };
+  await watchdog.runWatchdogTick({ deps: downDeps, notify: false });
+  const wdDown = await watchdog.runWatchdogTick({ deps: downDeps, notify: false });
+  assert(wdDown.events.some((ev) => ev.kind === 'server_down'), 'Insiden server_down wajib tercatat setelah 2 strike');
+  assert(wdDown.events.some((ev) => ev.kind === 'auto_restart'), 'Auto-restart wajib dikirim saat server mati');
+  const wdUp = await watchdog.runWatchdogTick({
+    deps: {
+      ...downDeps,
+      getServerResources: async () => ({ current_state: 'running', resources: { memory_bytes: 100, memory_limit_bytes: 2048, cpu_absolute: 4 } }),
+      executeMinecraftCommand: async () => ({ ok: true, response: 'There are 3 of a max of 20 players online: Cello' }),
+    },
+    notify: false,
+  });
+  assert(wdUp.events.some((ev) => ev.kind === 'server_recovered'), 'Insiden wajib ditutup otomatis saat server pulih');
+  assert(watchdog.listIncidents(5).length >= 1, 'Riwayat insiden wajib bisa dibaca panel');
+
+  // d) Tiket: SLA, rating, eskalasi & auto-close
+  const { rateTicket, runTicketSlaSweep } = require('../lib/scheduler');
+  const slaTicket = await createSupportTicket({
+    senderRawJid: wlJid,
+    pushName: 'Cello',
+    categoryInput: 'bug',
+    subjectInput: 'Uji SLA',
+    messageInput: 'Server suka delay saat ramai, tolong dicek ya',
+  });
+  assert(slaTicket.ok, 'Tiket uji wajib berhasil dibuat');
+  const tktRow = getDb().get('SELECT * FROM tickets WHERE ticket_no = ?', [slaTicket.ticketNo]);
+  assert(tktRow.sla_due_at > tktRow.created_at, 'sla_due_at wajib diisi sesuai config.tickets.slaHours');
+
+  // rating sebelum ditutup harus ditolak
+  const earlyRate = rateTicket({ ticketNoInput: slaTicket.ticketNo, rating: 5, actorRawJid: wlJid });
+  assert.strictEqual(earlyRate.reason, 'not_closed', 'Rating hanya boleh setelah tiket ditutup');
+
+  await closeSupportTicket({
+    actorRawJid: config.ownerNumbers[0],
+    actorName: 'OwnerCipi',
+    isStaff: true,
+    ticketNoInput: slaTicket.ticketNo,
+    resolutionText: 'Sudah dioptimalkan',
+  });
+  const rated = rateTicket({ ticketNoInput: slaTicket.ticketNo, rating: 5, actorRawJid: wlJid });
+  assert(rated.ok && rated.rating === 5, 'Rating 5 bintang wajib tersimpan');
+  const ratedAgain = rateTicket({ ticketNoInput: slaTicket.ticketNo, rating: 4, actorRawJid: wlJid });
+  assert.strictEqual(ratedAgain.reason, 'already_rated', 'Rating ganda wajib ditolak');
+
+  // eskalasi SLA: tiket lama tanpa respons
+  const staleTkt = await createSupportTicket({
+    senderRawJid: '628900003333@s.whatsapp.net',
+    pushName: 'TemanMabar',
+    categoryInput: 'umum',
+    subjectInput: 'Belum dijawab',
+    messageInput: 'Halo admin, saya menunggu balasan sejak lama sekali',
+  });
+  getDb().run('UPDATE tickets SET created_at = ? WHERE ticket_no = ?', [Date.now() - 48 * 3600 * 1000, staleTkt.ticketNo]);
+  const sweep = await runTicketSlaSweep({ notify: false });
+  assert(sweep.escalated.includes(staleTkt.ticketNo), 'Tiket lewat SLA wajib dieskalasi');
+  assert(
+    getDb().get('SELECT escalated_at FROM tickets WHERE ticket_no = ?', [staleTkt.ticketNo]).escalated_at > 0,
+    'escalated_at wajib tersimpan'
+  );
+
+  // e) Audit trail terminal
+  terminalAudit.logTerminalExec({ actorJid: '6281234567890', source: 'whatsapp', command: 'pm2 status', exitCode: 0, durationMs: 12 });
+  terminalAudit.notePtyInput({ sessionKey: 'unit', actorJid: 'panel:admin', source: 'panel-pty', data: 'htop\r' });
+  const auditEntries = terminalAudit.listTerminalAudit(10);
+  assert(
+    auditEntries.some((e) => e.command === 'pm2 status' && e.source === 'whatsapp'),
+    'Perintah .sh wajib tercatat di audit terminal'
+  );
+  assert(
+    auditEntries.some((e) => e.command === 'htop' && e.source === 'panel-pty'),
+    'Ketik di PTY sampai Enter wajib tercatat di audit terminal'
+  );
+  assert(terminalAudit.countTerminalAudit() >= 2, 'Total audit terminal wajib terhitung');
+
+  // f) 2FA TOTP + sesi panel
+  const twoFaSetup = panel2fa.startSetup('admin');
+  assert(twoFaSetup.ok && twoFaSetup.secret.length >= 16, 'Setup 2FA wajib menghasilkan secret base32');
+  const twoFaCode = panel2fa.totpAt(twoFaSetup.secret, Date.now());
+  assert(panel2fa.verifyTotp(twoFaSetup.secret, twoFaCode), 'Kode TOTP yang dihitung sendiri wajib valid');
+  assert(!panel2fa.verifyTotp(twoFaSetup.secret, '000000'), 'Kode TOTP salah wajib ditolak');
+  assert(panel2fa.enable2fa(twoFaCode, 'admin').ok && panel2fa.is2faEnabled(), '2FA wajib aktif setelah kode benar');
+  panel2fa.registerSession({ jti: 'unit-jti', username: 'admin', ip: '127.0.0.1', userAgent: 'unit-test' });
+  assert(panel2fa.isSessionActive('unit-jti'), 'Sesi baru wajib aktif');
+  const revokeAll = panel2fa.revokeAllSessions('unit-test');
+  assert(revokeAll.revoked >= 1 && !panel2fa.isSessionActive('unit-jti'), 'Logout semua device wajib mencabut sesi');
+  assert(panel2fa.disable2fa(panel2fa.totpAt(panel2fa.getSecret(), Date.now()), 'admin').ok, '2FA wajib bisa dinonaktifkan');
+  assert(!panel2fa.is2faEnabled(), 'Status 2FA wajib kembali nonaktif');
+
+  // g) Raport mingguan
+  const report = weeklyReport.buildWeeklyReport();
+  const reportText = weeklyReport.formatWeeklyReport(report);
+  assert(reportText.includes('ʀᴀᴘᴏʀᴛ ᴍɪɴɢɢᴜᴀɴ'), 'Raport mingguan wajib punya judul');
+  assert(report.users.total >= 1 && typeof report.tickets.opened === 'number', 'Data raport wajib berisi angka nyata');
+  assert(report.tickets.avgRating === 5, 'Rating tiket rata-rata wajib terbaca di raport');
+
+  // h) Restore backup (simulasi agar DB uji tidak tertimpa)
+  const snapshot = await createBackup('unit-restore');
+  const restoreSim = await restoreBackup(snapshot.fileName, { actorJid: 'unit-test', restart: false, simulate: true });
+  assert(restoreSim.ok && restoreSim.simulated, 'Restore simulasi wajib sukses tanpa menyentuh DB aktif');
+  assert(restoreSim.safetyBackup, 'Restore wajib membuat backup pengaman lebih dulu');
+  const rejectedRestore = await restoreBackup('../../etc/passwd', { restart: false, simulate: true });
+  assert(!rejectedRestore.ok, 'Path traversal pada restore wajib ditolak');
+  assert(listBackups().length >= 1, 'Daftar backup wajib terbaca');
+
   stopKawaiiSchedulers();
   stopCommunitySchedulers();
   stopBridgeServices();
   closeDatabase();
   fs.rmSync('/tmp/cipismp-smoke', { recursive: true, force: true });
 
-  console.log('│ ✅ [31/40] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
-  console.log('│ ✅ [32/40] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
-  console.log('│ ✅ [33/40] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
-  console.log('│ ✅ [34/40] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
-  console.log('│ ✅ [35/40] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
-  console.log('│ ✅ [36/40] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
-  console.log('│ ✅ [37/40] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
-  console.log('│ ✅ [38/40] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
-  console.log('│ ✅ [39/40] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
-  console.log('│ ✅ [40/40] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
+  console.log('│ ✅ [31/41] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
+  console.log('│ ✅ [32/41] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
+  console.log('│ ✅ [33/41] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
+  console.log('│ ✅ [34/41] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
+  console.log('│ ✅ [35/41] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
+  console.log('│ ✅ [36/41] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
+  console.log('│ ✅ [37/41] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
+  console.log('│ ✅ [38/41] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
+  console.log('│ ✅ [39/41] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
+  console.log('│ ✅ [40/41] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
+  console.log('│ ✅ [41/41] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
   console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 7 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
 }
 

@@ -920,6 +920,7 @@ async function connectWhatsApp() {
   });
 
   activeSock = sock;
+  require('./lib/notifier').attachSock(sock);
   waConnectionStatus = sock.authState.creds.registered ? 'connecting' : 'pairing';
   sock.ev.on('creds.update', saveCreds);
 
@@ -1098,6 +1099,8 @@ function loadFeatureModules() {
     'discord.js',
     'scheduler.js',
     'kawaii.js',
+    'server-watchdog.js',
+    'weekly-report.js',
   ];
 
   for (const fileName of optionalModules) {

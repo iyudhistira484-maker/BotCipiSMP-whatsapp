@@ -445,7 +445,9 @@ async function runE2E() {
     await dispatchCmd('.sh echo E2E_VPS_SHELL_OK');
     await dispatchCmd('.restartbot reload');
     await dispatchCmd('.restartbot');
-    console.log('│ ✅ Fase 7 (15/15 command Ban, Self/Public, Maintenance, VIP, Eval, Logs, VPS/Terminal & Restart) LULUS');
+    await dispatchCmd('.whitelist status');
+    await dispatchCmd('.whitelist sync');
+    console.log('│ ✅ Fase 7 (17/17 command Ban, Self/Public, Maintenance, VIP, Eval, Logs, VPS/Terminal, Restart & Whitelist) LULUS');
 
     // ===================================================================
     // VERIFIKASI 100% CAKUPAN SELURUH 79 COMMAND UTAMA
@@ -466,6 +468,8 @@ async function runE2E() {
     stopKawaiiSchedulers();
     stopCommunitySchedulers();
     stopBridgeServices();
+    require('../lib/server-watchdog').stopWatchdog();
+    require('../lib/weekly-report').stop();
     closeDatabase();
     fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   }
