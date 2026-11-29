@@ -496,7 +496,40 @@ Atur di `.env`:
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
 - **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (112 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
 
-### Cara Menjalankan Cipi Panel
+### Cara Pasang Cipi Panel di VPS (satu perintah)
+
+Kalau bot sudah jalan di VPS dengan PM2, cukup jalankan:
+
+```bash
+bash scripts/enable-panel.sh
+```
+
+Script ini otomatis:
+1. mem-backup `.env` (`.env.bak-<waktu>`, permission `600`),
+2. mengisi `PANEL_ENABLED=true`, `PANEL_HOST=0.0.0.0`, `PANEL_PORT`, `PANEL_USERNAME`,
+3. membuat `PANEL_PASSWORD` (20 karakter acak) & `PANEL_SESSION_SECRET` bila masih kosong,
+4. merestart PM2 `cipismp-wa-bot`, menunggu health check, lalu mencetak **URL login + username + password** (password hanya ditampilkan sekali).
+
+Opsi berguna:
+
+```bash
+bash scripts/enable-panel.sh --port 8080          # ganti port
+bash scripts/enable-panel.sh --user admin         # ganti username
+bash scripts/enable-panel.sh --password 'RahasiaKuat123'   # password sendiri (min 10 karakter)
+bash scripts/enable-panel.sh --reset-password     # buat password acak baru
+bash scripts/enable-panel.sh --dry-run            # lihat rencana, tanpa mengubah file
+bash scripts/enable-panel.sh --no-restart         # hanya ubah .env, restart manual nanti
+```
+
+Setelah itu buka `http://<IP-VPS>:<port>` dari browser HP/laptop. Bila belum terbuka dari luar, izinkan port-nya:
+
+```bash
+sudo ufw allow 3000/tcp     # sesuaikan port
+```
+
+> **Keamanan**: panel memakai HTTP biasa. Untuk akses dari internet, sebaiknya pasang HTTPS (domain + Caddy/Nginx reverse proxy) atau **Cloudflare Tunnel** (tanpa membuka port), lalu aktifkan 2FA di menu **Security**. Jangan pakai password yang sama dengan akun lain.
+
+### Menjalankan Cipi Panel secara Manual
 ```bash
 # Aktif otomatis bersama bot WhatsApp jika PANEL_ENABLED=true di .env:
 PANEL_ENABLED=true PANEL_PORT=3000 PANEL_PASSWORD=rahasia_kuat npm start
