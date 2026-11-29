@@ -1207,11 +1207,11 @@
       .map(
         (b) =>
           `<tr>` +
-          `<td class="mono cell-nowrap">${escapeHtml(b.name)}</td>` +
+          `<td class="mono cell-nowrap">${escapeHtml(b.name)}${b.encrypted ? ' <span class="badge accent">ENC</span>' : ''}</td>` +
           `<td class="mono cell-nowrap">${formatBytes(b.bytes)}</td>` +
           `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(b.sha256Short)}</td>` +
           `<td class="mono cell-nowrap">${escapeHtml(b.createdWib)}</td>` +
-          `<td class="cell-nowrap"><a class="btn btn-sm" href="/api/backups/download?file=${encodeURIComponent(b.name)}${tokenParam}">Download .db</a></td>` +
+          `<td class="cell-nowrap"><a class="btn btn-sm" href="/api/backups/download?file=${encodeURIComponent(b.name)}${tokenParam}">${b.encrypted ? 'Download .enc' : 'Download .db'}</a></td>` +
           `<td class="cell-nowrap"><button type="button" class="btn btn-sm btn-restore" data-backup="${escapeHtml(b.name)}">Restore</button></td>` +
           `</tr>`
       )
@@ -2987,6 +2987,30 @@
     // Audit View
     $('auditCategorySelect').addEventListener('change', () => loadAuditView().catch((e) => toast(e.message, 'error')));
     $('btnRefreshAudit').addEventListener('click', () => loadAuditView().catch((e) => toast(e.message, 'error')));
+
+    const pruneBtn = $('btnPruneLogs');
+    if (pruneBtn) {
+      pruneBtn.addEventListener('click', async () => {
+        try {
+          const preview = await api('/api/logs/prune', { method: 'POST', body: { dryRun: true } });
+          if (!preview.removableLogs && !preview.removableChain) {
+            toast('Tidak ada log lama yang perlu dibersihkan.');
+            return;
+          }
+          askConfirm(
+            'Bersihkan Log Lama',
+            `${preview.removableLogs} log dan ${preview.removableChain} entri rantai audit (lebih tua dari ${preview.days} hari) akan dihapus permanen. Rantai audit tetap bisa diverifikasi lewat anchor.`,
+            async () => {
+              const result = await api('/api/logs/prune', { method: 'POST', body: { dryRun: false } });
+              toast(`Log dibersihkan: ${result.removedLogs} log, ${result.removedChain} rantai.`);
+              await loadAuditView();
+            }
+          );
+        } catch (e) {
+          toast(e.message, 'error');
+        }
+      });
+    }
 
     // ─── Watchdog & Weekly Report ───
     $('btnRefreshIncidents').addEventListener('click', () => loadIncidentsView().catch((e) => toast(e.message, 'error')));

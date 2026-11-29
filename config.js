@@ -537,6 +537,13 @@ const config = {
     backupEncryptRemovePlain: parseBool(process.env.BACKUP_ENCRYPT_REMOVE_PLAIN, false),
   },
 
+  // Retensi audit log (mencegah database & backup membengkak)
+  logRetention: {
+    // 0 = nonaktif. Default 90 hari, tetap menyimpan N entri terbaru.
+    days: Math.max(0, Number(process.env.LOG_RETENTION_DAYS || 90)),
+    minKeep: Math.max(0, Number(process.env.LOG_RETENTION_MIN_KEEP || 2000)),
+  },
+
   // Path Direktori
   paths: (() => {
     const dbFile = process.env.DB_PATH
