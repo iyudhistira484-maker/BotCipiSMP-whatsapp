@@ -521,6 +521,23 @@ const config = {
     require2fa: parseBool(process.env.PANEL_2FA_REQUIRED, false),
   },
 
+  // Keamanan lanjutan (Gelombang 6)
+  security: {
+    // Allowlist IP panel (dipisah koma, mendukung CIDR IPv4). Kosong = nonaktif.
+    panelAllowlist: String(process.env.PANEL_IP_ALLOWLIST || '').trim(),
+    lockoutThreshold: Math.max(1, Number(process.env.PANEL_LOCKOUT_THRESHOLD || 5)),
+    lockoutWindowMinutes: Math.max(1, Number(process.env.PANEL_LOCKOUT_WINDOW_MIN || 15)),
+    lockoutMinutes: Math.max(1, Number(process.env.PANEL_LOCKOUT_MINUTES || 15)),
+    lockoutMaxMinutes: Math.max(1, Number(process.env.PANEL_LOCKOUT_MAX_MINUTES || 1440)),
+    bindSessionIp: parseBool(process.env.PANEL_BIND_SESSION_IP, false),
+    maxSessions: Math.max(1, Number(process.env.PANEL_MAX_SESSIONS || 5)),
+    notifyLogins: parseBool(process.env.PANEL_LOGIN_ALERT, true),
+    lockdownDefaultMinutes: Math.max(5, Number(process.env.LOCKDOWN_MINUTES || 60)),
+    backupEncryptEnabled: parseBool(process.env.BACKUP_ENCRYPT_ENABLED, false),
+    backupEncryptKey: process.env.BACKUP_ENCRYPT_KEY || '',
+    backupEncryptRemovePlain: parseBool(process.env.BACKUP_ENCRYPT_REMOVE_PLAIN, false),
+  },
+
   // Path Direktori
   paths: (() => {
     const dbFile = process.env.DB_PATH

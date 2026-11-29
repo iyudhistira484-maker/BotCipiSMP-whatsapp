@@ -1772,6 +1772,79 @@
     return data;
   }
 
+  let securityPosture = null;
+
+  async function loadSecurityPosture() {
+    const badge = $('postureBadge');
+    try {
+      const postureRes = await api('/api/security/posture');
+      const posture = postureRes.posture || {};
+      securityPosture = posture;
+      const guard = await api('/api/security/guard').catch(() => null);
+
+      if (badge) {
+        badge.textContent = `GRADE ${posture.grade || '-'} · ${posture.score ?? 0}`;
+        badge.className = `badge ${posture.grade === 'A' ? 'accent' : ''}`;
+      }
+
+      renderKvList('postureKv', [
+        ['Skor keamanan', `${posture.score ?? 0}/100 (Grade ${posture.grade || '-'})`],
+        ['Lolos / peringatan / gagal', `${posture.totals?.pass ?? 0} / ${posture.totals?.warn ?? 0} / ${posture.totals?.fail ?? 0}`],
+        ['Rantai audit', `${posture.integrity?.entries ?? 0} entri · ${posture.integrity?.unchainedLogs ?? 0} belum disegel`],
+        ['Allowlist IP', guard?.allowlistEnabled ? guard.allowlist.join(', ') : 'nonaktif'],
+        ['Lockout login', guard ? `${guard.lockout.threshold} gagal / ${guard.lockout.windowMinutes} menit` : '-'],
+        ['Sesi aktif', `${guard?.activeSessions ?? 0} / ${guard?.maxSessions ?? '-'}`],
+        ['Kunci aktif', String((guard?.activeLocks || []).length)],
+        ['Lockdown', posture.lockdown?.active ? `AKTIF — ${posture.lockdown.reason}` : 'normal'],
+      ]);
+
+      const body = $('postureBody');
+      if (body) {
+        const checks = posture.checks || [];
+        body.innerHTML = checks.length
+          ? checks
+              .map(
+                (c) => `<tr>
+                  <td class="ellipsis">${escapeHtml(c.label)}</td>
+                  <td><span class="badge ${c.status === 'pass' ? 'accent' : ''}">${escapeHtml(String(c.status).toUpperCase())}</span></td>
+                  <td class="ellipsis">${escapeHtml(c.detail || '-')}</td>
+                  <td class="ellipsis">${escapeHtml(c.hint || '-')}</td>
+                </tr>`
+              )
+              .join('')
+          : '<tr><td colspan="4" class="empty-cell">Belum ada hasil audit.</td></tr>';
+      }
+
+      const guardBody = $('guardBody');
+      if (guardBody) {
+        const attempts = guard?.recentAttempts || [];
+        guardBody.innerHTML = attempts.length
+          ? attempts
+              .map(
+                (a) => `<tr>
+                  <td class="mono">${formatTimeShort({ epoch: a.createdAt })}</td>
+                  <td class="ellipsis">${escapeHtml(a.username || '-')}</td>
+                  <td class="mono">${escapeHtml(a.ip || '-')}</td>
+                  <td><span class="badge ${a.success ? 'accent' : ''}">${a.success ? 'SUKSES' : 'GAGAL'}</span></td>
+                </tr>`
+              )
+              .join('')
+          : '<tr><td colspan="4" class="empty-cell">Belum ada percobaan login tercatat.</td></tr>';
+      }
+
+      const toggle = $('btnToggleLockdown');
+      if (toggle) toggle.textContent = posture.lockdown?.active ? 'Matikan Lockdown' : 'Aktifkan Lockdown';
+      return posture;
+    } catch (err) {
+      if (badge) {
+        badge.textContent = err.status === 403 ? 'NO ACCESS' : 'ERROR';
+        badge.className = 'badge';
+      }
+      renderKvList('postureKv', [['Status', err.status === 403 ? 'Role ini tidak punya izin security' : err.message]]);
+      return null;
+    }
+  }
+
   async function loadSecurityView() {
     const data = await api('/api/security/status');
     state.security = data;
@@ -1807,6 +1880,7 @@
     await loadModerationExtra().catch(() => {});
     await loadToxicView().catch(() => {});
     await loadStaffView().catch(() => {});
+    await loadSecurityPosture().catch(() => {});
   }
 
   // ─── VPS Host Control & Full Interactive PTY Terminal (xterm.js + WebSocket) ───
@@ -2973,6 +3047,39 @@
     $('btnRefreshBcSchedule').addEventListener('click', () => loadBcScheduleView().catch((e) => toast(e.message, 'error')));
     $('btnRefreshGoals').addEventListener('click', () => loadGoalsView().catch((e) => toast(e.message, 'error')));
     $('btnRefreshStaff').addEventListener('click', () => loadStaffView().catch((e) => toast(e.message, 'error')));
+    $('btnRefreshPosture').addEventListener('click', () =>
+      loadSecurityPosture()
+        .then((p) => p && toast(`Skor keamanan ${p.score}/100 (Grade ${p.grade}).`, 'success'))
+        .catch((e) => toast(e.message, 'error'))
+    );
+    $('btnVerifyChain').addEventListener('click', async () => {
+      try {
+        const res = await api('/api/security/integrity/verify', { method: 'POST', body: { limit: 2000 } });
+        const v = res.verification || {};
+        toast(
+          v.ok
+            ? `Rantai audit utuh (${v.verified}/${v.checked} entri).`
+            : `Rantai audit RUSAK di log #${v.brokenAt?.logId} (${v.reason}).`,
+          v.ok ? 'success' : 'error'
+        );
+        await loadSecurityPosture();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
+    $('btnToggleLockdown').addEventListener('click', async () => {
+      const active = Boolean(securityPosture?.lockdown?.active);
+      try {
+        const res = await api('/api/security/lockdown', {
+          method: 'POST',
+          body: active ? { active: false } : { active: true, minutes: 60, reason: 'Lockdown dari panel' },
+        });
+        toast(res.action === 'disabled' ? 'Lockdown dimatikan.' : 'Lockdown aktif — bot dibekukan.', 'success');
+        await loadSecurityPosture();
+      } catch (err) {
+        toast(err.message, 'error');
+      }
+    });
 
     $('bcScheduleForm').addEventListener('submit', async (event) => {
       event.preventDefault();

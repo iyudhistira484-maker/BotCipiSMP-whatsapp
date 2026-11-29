@@ -2851,25 +2851,106 @@ async function run() {
   assert(communityGoals.recordProgress('chat', goalUser, 1).skipped, 'Misi selesai tidak boleh menambah progres lagi');
   assert(communityGoals.getTopContributors(finished.goalId, 3).length >= 1);
 
+  // =====================================================================
+  // GELOMBANG 6 — KEAMANAN LANJUTAN
+  // =====================================================================
+  const auditIntegrity = require('../lib/audit-integrity');
+  const guard = require('../lib/panel-guard');
+  const lockdownMod = require('../lib/lockdown');
+  const backupCrypto = require('../lib/backup-crypto');
+  const securityAudit = require('../lib/security-audit');
+
+  // a. Rantai audit tamper-evident
+  addAuditLog({ level: 'warn', category: 'smoke', actorJid: 'smoke', target: 'chain', action: 'chain_probe', details: { n: 1 } });
+  const chainOk = auditIntegrity.verifyChain({ limit: 5000 });
+  assert(chainOk.ok, 'Rantai audit baru wajib utuh');
+  assert(chainOk.verified >= 1, 'Minimal satu entri rantai wajib terverifikasi');
+
+  const targetLog = getDb().get(
+    'SELECT l.id, l.details_json FROM logs l JOIN audit_chain c ON c.log_id = l.id ORDER BY l.id ASC LIMIT 1'
+  );
+  getDb().run('UPDATE logs SET details_json = ? WHERE id = ?', ['{"dirusak":true}', targetLog.id]);
+  const chainBroken = auditIntegrity.verifyChain({ limit: 5000 });
+  assert(!chainBroken.ok, 'Perubahan log wajib membuat rantai terdeteksi rusak');
+  assert.strictEqual(chainBroken.reason, 'hash_mismatch');
+  getDb().run('UPDATE logs SET details_json = ? WHERE id = ?', [targetLog.details_json, targetLog.id]);
+  assert(auditIntegrity.verifyChain({ limit: 5000 }).ok, 'Rantai wajib kembali utuh setelah data dipulihkan');
+
+  const chainStatus = auditIntegrity.getIntegrityStatus();
+  assert(chainStatus.entries >= 1 && chainStatus.head.length >= 32, 'Status rantai wajib punya head hash');
+  assert(Array.isArray(auditIntegrity.getRecentEntries(3)));
+
+  // b. Panel guard: allowlist, lockout, eskalasi, sesi
+  const configMod = require('../config');
+  const savedAllow = configMod.security.panelAllowlist;
+  configMod.security.panelAllowlist = '10.10.0.0/16';
+  assert(guard.isIpAllowed('10.10.5.4').allowed, 'CIDR allowlist wajib cocok');
+  assert(!guard.isIpAllowed('172.16.0.1').allowed, 'IP luar allowlist wajib ditolak');
+  configMod.security.panelAllowlist = savedAllow;
+
+  guard.clearAllLocks('smoke');
+  for (let i = 0; i < 5; i++) guard.registerFailure({ ip: '203.0.113.77', username: 'smokeprobe' });
+  const lockState = guard.checkLogin({ ip: '203.0.113.77', username: 'smokeprobe' });
+  assert(!lockState.allowed && lockState.reason === 'locked', 'Lockout wajib aktif setelah ambang batas');
+  assert(lockState.retryAfterSec > 0);
+  guard.registerFailure({ ip: '203.0.113.77', username: 'smokeprobe' });
+  const escalatedLock = guard.getGuardStatus().activeLocks.find((l) => l.key === 'ip:203.0.113.77');
+  assert(escalatedLock.strikes >= 2, 'Durasi lockout wajib meningkat (strikes)');
+  assert(guard.clearAllLocks('smoke').cleared >= 1, 'Lockout wajib bisa dibersihkan');
+  assert(guard.getGuardStatus().failures24h >= 5, 'Riwayat kegagalan wajib tercatat');
+
+  // c. Lockdown darurat
+  const lockdownOn = lockdownMod.enable({ actor: 'smoke', reason: 'uji smoke', minutes: 5 });
+  assert(lockdownOn.active, 'Lockdown wajib aktif');
+  const blockedMember = lockdownMod.guardCommand({ isOwner: false, commandName: 'saldo', senderJid: '628999@s.whatsapp.net' });
+  assert(blockedMember.blocked, 'Command member wajib diblokir saat lockdown');
+  assert(!lockdownMod.guardCommand({ isOwner: true, commandName: 'lockdown' }).blocked, 'Owner tetap boleh menjalankan command');
+  const heldBroadcast = await bcSchedule.runDueBroadcasts({ sock: { sendMessage: async () => {} } });
+  assert.strictEqual(heldBroadcast.held, true, 'Broadcast terjadwal wajib ditahan saat lockdown');
+  lockdownMod.disable({ actor: 'smoke' });
+  assert.strictEqual(lockdownMod.isActive(), false, 'Lockdown wajib bisa dimatikan');
+
+  // d. Postur keamanan
+  const posture = securityAudit.runSecurityAudit();
+  assert(posture.checks.length >= 12, 'Audit keamanan wajib memeriksa minimal 12 aspek');
+  assert(posture.score >= 0 && posture.score <= 100, 'Skor keamanan wajib 0-100');
+  assert(['A', 'B', 'C', 'D'].includes(posture.grade), 'Grade wajib A-D');
+  assert(Array.isArray(posture.suggestions));
+  const failedChecks = posture.checks.filter((c) => c.status === 'fail').map((c) => c.id);
+  assert(posture.totals.pass + posture.totals.warn + posture.totals.fail === posture.checks.length);
+
+  // e. Enkripsi backup AES-256-GCM
+  const plain = Buffer.from('SQLite format 3' + String.fromCharCode(0).repeat(40));
+  const encrypted = backupCrypto.encryptBuffer(plain, { key: 'smoke-key-32-characters-panjang!!' });
+  assert(encrypted.ok && encrypted.buffer.subarray(0, 6).toString() === 'CPENC1', 'Header enkripsi wajib CPENC1');
+  const decrypted = backupCrypto.decryptBuffer(encrypted.buffer, { key: 'smoke-key-32-characters-panjang!!' });
+  assert(decrypted.ok && decrypted.buffer.equals(plain), 'Dekripsi wajib mengembalikan data identik');
+  assert.strictEqual(backupCrypto.decryptBuffer(encrypted.buffer, { key: 'kunci-salah' }).reason, 'bad_key_or_tampered');
+  const tamperedCipher = Buffer.from(encrypted.buffer);
+  tamperedCipher[tamperedCipher.length - 1] ^= 0x01;
+  assert.strictEqual(backupCrypto.decryptBuffer(tamperedCipher, { key: 'smoke-key-32-characters-panjang!!' }).reason, 'bad_key_or_tampered');
+  assert.strictEqual(backupCrypto.decryptBuffer(Buffer.from('bukan-terenkripsi'), { key: 'x' }).reason, 'invalid_payload');
+
   stopKawaiiSchedulers();
   stopCommunitySchedulers();
   closeDatabase();
   fs.rmSync('/tmp/cipismp-smoke', { recursive: true, force: true });
 
-  console.log('│ ✅ [31/44] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
-  console.log('│ ✅ [32/44] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
-  console.log('│ ✅ [33/44] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
-  console.log('│ ✅ [34/44] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
-  console.log('│ ✅ [35/44] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
-  console.log('│ ✅ [36/44] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
-  console.log('│ ✅ [37/44] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
-  console.log('│ ✅ [38/44] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
-  console.log('│ ✅ [39/44] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
-  console.log('│ ✅ [40/44] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
-  console.log('│ ✅ [41/44] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
-  console.log('│ ✅ [42/44] Gelombang 4 (Warn & Auto-Mute, Anti-Raid, FAQ Auto-Responder, Voucher, Referral, Statistik Command, Cloud Backup & Doctor) lulus');
-  console.log('│ ✅ [43/44] Gelombang 5A (Marketplace Escrow, Musim & Hall of Fame, Anti-Kasar + Warn, Absensi Event MC) lulus');
-  console.log('│ ✅ [44/44] Gelombang 5B (Staff Panel Multi-User, Broadcast Terjadwal, AI Translate + OCR, Misi Komunitas) lulus');
+  console.log('│ ✅ [31/45] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
+  console.log('│ ✅ [32/45] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
+  console.log('│ ✅ [33/45] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
+  console.log('│ ✅ [34/45] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
+  console.log('│ ✅ [35/45] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
+  console.log('│ ✅ [36/45] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
+  console.log('│ ✅ [37/45] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
+  console.log('│ ✅ [38/45] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
+  console.log('│ ✅ [39/45] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
+  console.log('│ ✅ [40/45] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
+  console.log('│ ✅ [41/45] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
+  console.log('│ ✅ [42/45] Gelombang 4 (Warn & Auto-Mute, Anti-Raid, FAQ Auto-Responder, Voucher, Referral, Statistik Command, Cloud Backup & Doctor) lulus');
+  console.log('│ ✅ [43/45] Gelombang 5A (Marketplace Escrow, Musim & Hall of Fame, Anti-Kasar + Warn, Absensi Event MC) lulus');
+  console.log('│ ✅ [44/45] Gelombang 5B (Staff Panel Multi-User, Broadcast Terjadwal, AI Translate + OCR, Misi Komunitas) lulus');
+  console.log('│ ✅ [45/45] Gelombang 6 (Panel Guard, Lockdown Darurat, Rantai Audit Tamper-Evident, Postur Keamanan & Enkripsi Backup) lulus');
   console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 9 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
 }
 

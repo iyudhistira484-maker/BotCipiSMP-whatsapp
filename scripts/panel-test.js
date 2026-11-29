@@ -305,7 +305,8 @@ async function main() {
     assert.equal(forged.status, 401);
   });
 
-  await step('Security: brute-force login limiter triggers HTTP 429 after 6 failed attempts', async () => {
+  await step('Security: brute-force limiter + persistent lockout reject repeated failures (429/423)', async () => {
+    const statuses = [];
     for (let i = 0; i < 6; i++) {
       const bad = await req('/api/auth/login', {
         method: 'POST',
@@ -313,7 +314,8 @@ async function main() {
         headers: { 'X-Forwarded-For': '198.51.100.77' },
         body: { username: 'admin', password: 'wrong-password' },
       });
-      assert.equal(bad.status, 401);
+      statuses.push(bad.status);
+      assert.ok([401, 423, 429].includes(bad.status), `Status tak terduga: ${bad.status}`);
     }
     const locked = await req('/api/auth/login', {
       method: 'POST',
@@ -321,7 +323,12 @@ async function main() {
       headers: { 'X-Forwarded-For': '198.51.100.77' },
       body: { username: 'admin', password: 'wrong-password' },
     });
-    assert.equal(locked.status, 429);
+    assert.ok([423, 429].includes(locked.status), 'Percobaan berulang wajib ditolak (lockout/limiter)');
+    assert.equal(statuses.slice(0, 4).every((st) => st === 401), true, 'Empat percobaan awal masih 401');
+
+    // Bersihkan lockout agar langkah login berikutnya bisa diuji
+    const cleared = require('../lib/panel-guard').clearAllLocks('test-suite');
+    assert.ok(cleared.cleared >= 1, 'Lockout persisten wajib tercatat & bisa dibersihkan Owner');
   });
 
   await step('Authentication: valid login issues HttpOnly HMAC-SHA256 session cookie', async () => {
@@ -358,15 +365,15 @@ async function main() {
     }
   });
 
-  // 6. Overview, Power, Runtime Switches, Pairing & 106-Command Registry
-  await step('Overview, Power, Runtime Switches & 106-Command Registry verified', async () => {
+  // 6. Overview, Power, Runtime Switches, Pairing & 109-Command Registry
+  await step('Overview, Power, Runtime Switches & 109-Command Registry verified', async () => {
     const ov = await req('/api/overview');
     assert.equal(ov.status, 200);
-    assert.equal(ov.data.overview.instance.commands.commandsCount, 106);
+    assert.equal(ov.data.overview.instance.commands.commandsCount, 109);
 
     const cmds = await req('/api/commands');
     assert.equal(cmds.status, 200);
-    assert.equal(cmds.data.commands.length, 106);
+    assert.equal(cmds.data.commands.length, 109);
 
     for (const ownerStrictName of ['tagall', 'hidetag', 'vps', 'sh']) {
       const cmdObj = cmds.data.commands.find((c) => c.name === ownerStrictName);
@@ -899,7 +906,7 @@ async function main() {
     const report = health.data.report;
     assert.ok(report && report.total >= 10, 'Doctor wajib menjalankan minimal 10 pemeriksaan');
     assert.ok(report.checks.some((c) => c.id === 'db_integrity' && c.status === 'ok'), 'Integritas SQLite wajib lolos');
-    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('106')), 'Doctor wajib melaporkan 106 command');
+    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('109')), 'Doctor wajib melaporkan 109 command');
     assert.equal(typeof report.healthy, 'boolean');
   });
 
@@ -921,7 +928,7 @@ async function main() {
   await step('Public /api/status & /status page available without auth', async () => {
     const pub = await req('/api/status', { cookie: '' });
     assert.equal(pub.status, 200);
-    assert.equal(pub.data.bot.commands, 106);
+    assert.equal(pub.data.bot.commands, 109);
     assert.ok(pub.data.community.members >= 1);
     assert.ok(Array.isArray(pub.data.usage.topCommands));
 
@@ -1255,6 +1262,154 @@ async function main() {
     const emptyOcr = await ai.ocrImage({ buffer: Buffer.alloc(0) });
     assert.equal(emptyOcr.reason, 'empty_image');
     assert.equal(ai.normalizeLanguage('jp'), 'Jepang');
+  });
+
+  // 37. Panel guard (allowlist, lockout, binding IP, batas sesi)
+  await step('Panel guard: CIDR allowlist, lockout escalation, session IP binding & limit', async () => {
+    const guard = require('../lib/panel-guard');
+    const config = require('../config');
+
+    const savedAllowlist = config.security.panelAllowlist;
+    config.security.panelAllowlist = '10.0.0.0/8,192.168.1.5';
+    assert.equal(guard.isIpAllowed('10.9.9.9').allowed, true, 'CIDR /8 wajib cocok');
+    assert.equal(guard.isIpAllowed('192.168.1.5').allowed, true, 'IP tunggal wajib cocok');
+    assert.equal(guard.isIpAllowed('203.0.113.9').allowed, false, 'IP di luar allowlist wajib ditolak');
+    assert.equal(guard.isIpAllowed('127.0.0.1').allowed, true, 'Loopback selalu diizinkan untuk health check');
+    config.security.panelAllowlist = savedAllowlist;
+
+    const testIp = '198.51.100.200';
+    guard.clearAllLocks('test');
+    for (let i = 0; i < 5; i++) guard.registerFailure({ ip: testIp, username: 'probe' });
+    const firstLock = guard.checkLogin({ ip: testIp, username: 'probe' });
+    assert.equal(firstLock.allowed, false, 'Setelah 5 kegagalan wajib terkunci');
+    assert.equal(firstLock.reason, 'locked');
+    assert.ok(firstLock.retryAfterSec > 0);
+
+    // Eskalasi: kegagalan berikutnya memperpanjang durasi
+    for (let i = 0; i < 5; i++) guard.registerFailure({ ip: testIp, username: 'probe' });
+    const escalated = guard.getGuardStatus().activeLocks.find((l) => l.key === `ip:${testIp}`);
+    assert.ok(escalated && escalated.strikes >= 2, 'Strikes lockout wajib meningkat');
+    const cleared = guard.clearAllLocks('test');
+    assert.ok(cleared.cleared >= 1, 'Lockout wajib bisa dibersihkan');
+    assert.equal(guard.checkLogin({ ip: testIp, username: 'probe' }).allowed, true);
+
+    // Binding sesi ke IP
+    const savedBinding = config.security.bindSessionIp;
+    config.security.bindSessionIp = true;
+    const foreign = await req('/api/overview', { headers: { 'X-Forwarded-For': '203.0.113.50' } });
+    assert.equal(foreign.status, 401, 'Sesi yang dipakai dari IP lain wajib ditolak');
+    const sameIp = await req('/api/overview', { headers: { 'X-Forwarded-For': '127.0.0.1' } });
+    assert.equal(sameIp.status, 200, 'Sesi dari IP asal tetap valid');
+    config.security.bindSessionIp = savedBinding;
+
+    // Batas sesi aktif
+    const savedMax = config.security.maxSessions;
+    config.security.maxSessions = 2;
+    const extra = await req('/api/auth/login', {
+      method: 'POST',
+      cookie: '',
+      body: { username: 'admin', password: 'CipiPanel_SuperSecret_2026!' },
+    });
+    assert.equal(extra.status, 200);
+    const limited = guard.enforceSessionLimit('test');
+    assert.equal(limited.max, 2);
+    assert.ok(guard.countActiveSessions() <= 2, 'Jumlah sesi aktif tidak boleh melebihi batas (login & enforce)');
+    config.security.maxSessions = savedMax;
+
+    // Login ulang untuk sesi utama suite berikutnya
+    const relogin = await req('/api/auth/login', {
+      method: 'POST',
+      cookie: '',
+      body: { username: 'admin', password: 'CipiPanel_SuperSecret_2026!' },
+    });
+    assert.equal(relogin.status, 200);
+    sessionCookie = relogin.setCookie.split(';')[0];
+
+    const guardStatus = await req('/api/security/guard');
+    assert.equal(guardStatus.status, 200);
+    assert.ok(guardStatus.data.attempts24h >= 5, 'Riwayat percobaan login wajib tercatat');
+    assert.ok(Array.isArray(guardStatus.data.recentAttempts));
+
+    const unlock = await req('/api/security/guard/unlock', { method: 'POST' });
+    assert.equal(unlock.status, 200);
+    assert.equal(unlock.data.ok, true);
+  });
+
+  // 38. Postur keamanan, rantai audit, lockdown & backup terenkripsi
+  await step('Security posture, tamper-evident audit chain, lockdown & encrypted backups', async () => {
+    const posture = await req('/api/security/posture');
+    assert.equal(posture.status, 200);
+    assert.ok(posture.data.posture.checks.length >= 12, 'Audit wajib memeriksa minimal 12 aspek');
+    assert.ok(posture.data.posture.score >= 0 && posture.data.posture.score <= 100);
+    assert.ok(['A', 'B', 'C', 'D'].includes(posture.data.posture.grade));
+    assert.ok(posture.data.posture.integrity.entries >= 1, 'Rantai audit wajib berisi entri');
+
+    const integrity = await req('/api/security/integrity');
+    assert.equal(integrity.status, 200);
+    assert.ok(integrity.data.entries.length >= 1);
+
+    const firstVerify = await req('/api/security/integrity/verify', { method: 'POST', body: { limit: 5000 } });
+    assert.equal(firstVerify.status, 200);
+    assert.equal(firstVerify.data.verification.ok, true, 'Rantai audit baru wajib utuh');
+
+    // Tamper: ubah details_json salah satu log yang sudah disegel
+    const targetLog = getDb().get(
+      'SELECT l.id, l.details_json FROM logs l JOIN audit_chain c ON c.log_id = l.id ORDER BY l.id ASC LIMIT 1'
+    );
+    assert.ok(targetLog, 'Butuh minimal satu log tersegel untuk uji tamper');
+    getDb().run('UPDATE logs SET details_json = ? WHERE id = ?', ['{"tampered":true}', targetLog.id]);
+    const tampered = await req('/api/security/integrity/verify', { method: 'POST', body: { limit: 5000 } });
+    assert.equal(tampered.data.verification.ok, false, 'Perubahan audit log wajib terdeteksi');
+    assert.equal(tampered.data.verification.reason, 'hash_mismatch');
+
+    getDb().run('UPDATE logs SET details_json = ? WHERE id = ?', [targetLog.details_json, targetLog.id]);
+    const restored = await req('/api/security/integrity/verify', { method: 'POST', body: { limit: 5000 } });
+    assert.equal(restored.data.verification.ok, true, 'Rantai wajib valid lagi setelah data dipulihkan');
+
+    // Lockdown membekukan mutasi panel
+    const on = await req('/api/security/lockdown', {
+      method: 'POST',
+      body: { active: true, minutes: 15, reason: 'Uji panel' },
+    });
+    assert.equal(on.status, 200);
+    assert.equal(on.data.action, 'enabled');
+    const blockedWrite = await req('/api/broadcasts/schedule', {
+      method: 'POST',
+      body: { message: 'Tidak boleh terkirim saat lockdown', minutesAhead: 30 },
+    });
+    assert.equal(blockedWrite.status, 423, 'Mutasi panel wajib diblokir saat lockdown');
+    const readStillOk = await req('/api/overview');
+    assert.equal(readStillOk.status, 200, 'Endpoint baca tetap boleh saat lockdown');
+    const off = await req('/api/security/lockdown', { method: 'POST', body: { active: false } });
+    assert.equal(off.status, 200);
+    assert.equal(off.data.action, 'disabled');
+    const afterLockdown = await req('/api/broadcasts/schedule', {
+      method: 'POST',
+      body: { message: 'Broadcast normal setelah lockdown', minutesAhead: 30 },
+    });
+    assert.equal(afterLockdown.status, 200);
+
+    // Backup terenkripsi AES-256-GCM
+    const config = require('../config');
+    const backupCrypto = require('../lib/backup-crypto');
+    const saved = { enabled: config.security.backupEncryptEnabled, key: config.security.backupEncryptKey };
+    config.security.backupEncryptEnabled = true;
+    config.security.backupEncryptKey = 'unit-test-key-32-characters-long!!';
+    assert.equal(backupCrypto.isEnabled(), true);
+
+    const created = await require('../lib/backup').createBackup('panelcrypto', 'panel-test');
+    assert.equal(created.encrypted, true, 'Snapshot wajib punya salinan terenkripsi');
+    assert.ok(created.encryptedFile && created.encryptedFile.endsWith('.enc'));
+    const verified = backupCrypto.verifyEncryptedFile(path.join(config.paths.backupsDir, created.encryptedFile));
+    assert.equal(verified.ok, true, 'File terenkripsi wajib bisa didekripsi');
+    assert.equal(verified.sqliteHeader, true, 'Hasil dekripsi wajib berupa SQLite valid');
+
+    const encList = await req('/api/backups/encrypted');
+    assert.equal(encList.status, 200);
+    assert.ok(encList.data.files.length >= 1);
+
+    config.security.backupEncryptEnabled = saved.enabled;
+    config.security.backupEncryptKey = saved.key;
   });
 
   await stopControlPanelServer();

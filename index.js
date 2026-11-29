@@ -596,6 +596,25 @@ async function handleIncomingMessage(sock, msg) {
     return;
   }
 
+  // 4b. Security lockdown — hanya Owner yang boleh menjalankan command
+  try {
+    const lockdownGuard = require('./lib/lockdown').guardCommand({
+      isOwner: senderIsOwner,
+      commandName: cmd.name,
+      senderJid,
+    });
+    if (lockdownGuard.blocked) {
+      await sock.sendMessage(
+        chatJid,
+        { text: formatError('Mode Lockdown', [lockdownGuard.reply]) },
+        { quoted: msg }
+      );
+      return;
+    }
+  } catch (err) {
+    logger.warn('SECURITY', `Pemeriksaan lockdown gagal: ${err.message}`);
+  }
+
   const isMaintenance = getSetting('maintenance', 'false') === 'true';
   if (isMaintenance && !senderIsOwner) {
     const reason = getSetting('maintenance_reason', 'Bot sedang dalam perawatan rutin ♡');

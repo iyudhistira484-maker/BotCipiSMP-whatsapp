@@ -351,9 +351,32 @@ Atur di `.env`:
 3. **AI Translate & OCR (`.tr`, `.ocr`)**: memakai provider AI yang sama dengan `.ai` (`gemini`/`openai`/`groq`/`openrouter`, butuh `AI_API_KEY`). `.tr en <teks>` atau balas pesan lalu `.tr jp`; `.ocr` membaca teks dari foto/screenshot (Gemini via `inline_data`, provider kompatibel OpenAI via `image_url`). Keduanya memakai kuota harian `ai_tools` dan tetap jalan walau panel/DB sedang sibuk.
 4. **Misi komunitas mingguan (`.misi`)**: tiga target bersama per minggu ISO (pesan, command, tautan MC) dihitung otomatis dari aktivitas member; saat target tercapai, koin dibagi ke seluruh kontributor (minimal `GOAL_MIN_REWARD`) dan Owner mendapat notifikasi. Progres lengkap dengan bar, kontributor, dan hadiah tampil di `.misi` serta kartu *Community Goals* di panel **Comms**.
 
+### L. Gelombang 6 — Keamanan Lanjutan (Panel Guard, Lockdown, Audit Chain & Enkripsi Backup)
+
+| Variabel `.env` | Default | Penjelasan |
+|---|---|---|
+| `PANEL_IP_ALLOWLIST` | *(kosong)* | Daftar IP/CIDR yang boleh membuka panel (dipisah koma) |
+| `PANEL_LOCKOUT_THRESHOLD` | `5` | Jumlah gagal login sebelum akun/IP dikunci |
+| `PANEL_LOCKOUT_WINDOW_MIN` | `15` | Jendela hitung kegagalan (menit) |
+| `PANEL_LOCKOUT_MINUTES` | `15` | Durasi kunci dasar (berlipat setiap pengulangan) |
+| `PANEL_LOCKOUT_MAX_MINUTES` | `1440` | Batas maksimal durasi kunci (24 jam) |
+| `PANEL_BIND_SESSION_IP` | `false` | Tolak sesi yang dipakai dari IP berbeda |
+| `PANEL_MAX_SESSIONS` | `5` | Batas sesi panel aktif (yang terlama dicabut otomatis) |
+| `PANEL_LOGIN_ALERT` | `true` | Kirim notifikasi login sukses/gagal ke Owner via WhatsApp |
+| `LOCKDOWN_MINUTES` | `60` | Durasi default lockdown darurat |
+| `BACKUP_ENCRYPT_ENABLED` | `false` | Buat salinan snapshot terenkripsi AES-256-GCM |
+| `BACKUP_ENCRYPT_KEY` | *(kosong)* | Kunci enkripsi backup (minimal 24 karakter acak) |
+| `BACKUP_ENCRYPT_REMOVE_PLAIN` | `false` | Hapus file `.db` setelah salinan `.enc` siap & terunggah |
+
+1. **Panel Guard (`.security` memantau)**: allowlist IP/CIDR, lockout persisten per IP **dan** per username dengan eskalasi durasi (15 → 30 → 60 menit, maks 24 jam), binding sesi ke IP, batas sesi aktif, serta notifikasi login ke Owner lewat WhatsApp. Endpoint `/api/security/guard` + tombol kunci bisa memberi ringkasan; Owner bisa membuka lockout lewat `POST /api/security/guard/unlock`.
+2. **Lockdown darurat (`.lockdown`)**: `on [menit] [alasan]` membekukan bot — seluruh command non-Owner ditolak, mutasi panel dijawab `423 Locked`, dan broadcast terjadwal ditahan. Owner tetap bisa memakai bot, dan `off` mengembalikan normal. Semua aksi dicatat di rantai audit.
+3. **Rantai audit tamper-evident (`.audit`)**: setiap baris `logs` disegel SHA-256 dengan `prev_hash`, sehingga penghapusan atau perubahan audit log langsung terdeteksi (`hash_mismatch` / `log_missing`). `.audit` menampilkan head hash & entri terakhir, `.audit verify 2000` memverifikasi jendela tertentu, dan panel punya tombol **Verify Chain**.
+4. **Postur keamanan (`.security`)**: 15 pemeriksaan (kekuatan sandi panel, 2FA, secret sesi, binding host, allowlist, binding IP, lockout, batas sesi, integritas rantai, enkripsi backup, permission DB/.env/folder backup, whitelist Owner, status lockdown) dengan skor 0–100, grade A–D, dan saran perbaikan. Hasil terakhir juga tampil di panel *Security*.
+5. **Enkripsi backup (AES-256-GCM)**: dengan `BACKUP_ENCRYPT_ENABLED=true` + `BACKUP_ENCRYPT_KEY`, setiap snapshot `.backupdb`/panel otomatis menghasilkan file `.enc` (header `CPENC1`, scrypt KDF) yang dipakai untuk upload cloud. `BACKUP_ENCRYPT_REMOVE_PLAIN=true` menghapus plaintext setelah upload sukses.
+
 ---
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 10 — 106 Command Utama)
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 11 — 109 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
@@ -383,6 +406,7 @@ Atur di `.env`:
 | **Owner** | `.bridge`, `.start`, `.stop`, `.restart`, `.backup`, `.console`, `.backupdb` | Kelola bridge 2 arah + privasi, kontrol power & backup Pterodactyl, console ber-whitelist aman, & backup DB |
 | **Owner** | `.ban`, `.unban`, `.banlist`, `.self`, `.public`, `.maintenance` | Blokir/pulihkan user, daftar ban, kontrol Mode Self/Public, & Mode Maintenance berpesan kustom |
 | **Owner** | `.jadwal` (`batal`) | Broadcast terjadwal & tersegmentasi (vip, aktif 7 hari, level 10, akun MC tertaut) |
+| **Owner** | `.lockdown` (`on`/`off`/`status`), `.security`, `.audit` (`verify`) | Bekukan bot darurat, audit postur keamanan 15 pemeriksaan, & verifikasi rantai audit tamper-evident |
 | **Owner** | `.voucher` (`buat`/`daftar`/`hapus`), `.doctor` (`.health`), `.addprem`, `.delprem`, `.listprem`, `.restartbot` (`.reload`), `.eval`, `.logs`, `.whitelist` (`status`/`sync`/`cek`/`hapus`) | Kelola Sakura VIP berdurasi, hot-reload command / restart proses bot, sandbox `.eval` aman, & panel diagnostik 24/7 |
 
 ---
@@ -394,7 +418,7 @@ Atur di `.env`:
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (106 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, dan halaman publik `/status`.
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (109 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
 
 ### Cara Menjalankan Cipi Panel
 ```bash
