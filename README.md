@@ -259,7 +259,7 @@ Atur di `.env`:
 1. **Gacha Karakter & Starlight Shards (`.gacha`, `.koleksi`)**: Mendukung `1x Pull` maupun `10x Multi-Pull` (diskon 10% + jaminan minimal 1 karakter `SR+`) serta **Pity SSR di pull ke-50**. Karakter duplikat otomatis berubah menjadi **Starlight Shards** yang dapat ditukarkan langsung menjadi karakter `SR`/`SSR` pilihan lewat `.gacha tukar <id>`.
 2. **Pet Virtual & Toko Kustomisasi Profil (`.pet`, `.toko`)**: Adopsi 5 spesies peliharaan (`neko`, `kitsune`, `usagi`, `slime`, `dragon`) lengkap dengan kartu Canvas status kenyang/ceria/energi. Di `.toko`, member dapat membeli & memasang **Background**, **Bingkai**, dan **Gelar Kustom** yang langsung memperbarui kartu `.profil`!
 3. **Pengingat Ulang Tahun Otomatis (`.ultah`)**: Setiap hari pukul `08:05 WIB`, bot otomatis memeriksa warga yang berulang tahun, memberikan kado `+1.000 Sakura Coin` & `+150 XP`, serta mengirim ucapan selamat di grup.
-4. **Game Hiburan Interaktif (`.kuis`, `.tebakgambar`, `.ramalan`, `.quotes`, `.suit`, `.slot`)**: Sesi `.kuis` dan `.tebakgambar` (kartu visual Canvas) dapat dijawab langsung di chat tanpa prefix!
+4. **Game Hiburan Interaktif (`.kuis`, `.tebakgambar`, `.ramalan`, `.quotes`, `.suit`, `.slot`, `.duel`, `.tebakkata`, `.turnamen`)**: Sesi `.kuis`, `.tebakgambar` (kartu visual Canvas) dan jawaban `.duel`/`.tebakkata` dapat dijawab langsung di chat tanpa prefix. `.duel` memakai escrow koin dua arah, sedangkan `.turnamen` membagi pot ke juara tebak kata.
 
 ### G. Manajemen Owner Lengkap, Sakura VIP & Sandbox `.eval` Aman (Fase 7)
 1. **Kontrol Akses & Maintenance (`.ban`, `.unban`, `.banlist`, `.self`, `.public`, `.maintenance`)**: Owner dapat membatasi user bermasalah (akun Owner terlindungi anti-ban), mengubah bot ke Mode Self (hening terhadap non-Owner), atau mengaktifkan Mode Maintenance dengan pesan pemberitahuan kustom.
@@ -418,7 +418,21 @@ Atur di `.env`:
 2. **Health check publik `GET /healthz`**: tanpa sesi, mengembalikan `{ ok, service, version, uptimeSec, db, wa, time }` — tidak ada username/path. Cocok untuk UptimeRobot/PM2 health check. Dibatasi 60 permintaan/menit per IP dan tetap menghormati `PANEL_IP_ALLOWLIST`. Balasan `503` bila database bermasalah.
 3. **Restore backup terenkripsi**: panel sekarang menampilkan snapshot `.db.enc` (badge **ENC**), bisa diunduh, dan **bisa direstore**. Saat restore, file didekripsi ke temp dengan `BACKUP_ENCRYPT_KEY`, header SQLite divalidasi, lalu dipakai; file temp selalu dibersihkan. Kunci salah → ditolak dengan alasan `decrypt_failed`. Rotasi backup menghitung plaintext + `.enc` sebagai satu snapshot supaya tidak ada file yatim.
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 11 — 109 Command Utama)
+### N. Gelombang 8 — Game Chat: Duel PvP Escrow, Tebak Kata & Turnamen
+
+| Command | Subcommand | Catatan |
+|---|---|---|
+| `.duel` | `@lawan <taruhan>`, `terima`, `tolak`, `batal`, `status` | Taruhan 100–5.000 koin/pemain, pot = 2× taruhan |
+| `.tebakkata` | `<5 huruf>`, `nyerah`, `status` | 6 kesempatan, hadiah hingga 400 koin + 60 XP |
+| `.turnamen` | `buat <biaya> [menit]`, `ikut`, `main`, `tebak <kata>`, `papan`, `selesai`, `batal` | Biaya 0–5.000 koin, durasi 3–120 menit (default 15) |
+
+1. **Escrow aman**: koin penantang **dan** lawan baru dipotong saat duel diterima (`duel terima`). Duel yang kedaluwarsa/berakhir tanpa pemenang otomatis me-refund kedua pemain. Bila bot restart di tengah duel, `recoverGames()` mengembalikan escrow saat modul dimuat. Semua transisi status memakai guard `WHERE status = ...` supaya tidak ada pembayaran ganda.
+2. **Duel**: setelah diterima, bot mengirim soal matematika dan kedua pemain menjawab **langsung di chat dengan angka** (tanpa prefix) dalam 45 detik. Jawaban benar pertama mengambil seluruh pot; XP +40 untuk pemenang.
+3. **Tebak Kata (Wordle)**: warna `🟩` tepat, `🟨` ada di kata, `⬛` tidak ada — aturan duplikat huruf mengikuti Wordle. Bisa lewat command (`<prefix>tebakkata bunga`) atau langsung mengetik 5 huruf di chat. Hadiah 400 koin dikurangi 50 per kesempatan terpakai (minimum 100).
+4. **Turnamen**: tuan rumah otomatis ikut dan membayar biaya masuk. Peserta mengambil kata rahasia masing-masing lewat `turnamen main`, lalu bersaing menyelesaikannya paling cepat. Saat waktu habis (atau `turnamen selesai` / `turnamen batal`), pot dibagikan otomatis: 60/30/10 untuk 3 peserta atau lebih, 70/30 bila hanya 2. Bila peserta kurang dari 2, seluruh biaya dikembalikan.
+5. **Anti-kecurangan**: kata turnamen tidak pernah dikirim ke chat, hanya warna per huruf; jawaban duel hanya diterima dari dua pemain yang bertanding; `.turnamen` dan `.tebakkata` tidak bisa berjalan bersamaan di satu chat.
+
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 11 — 112 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
@@ -444,6 +458,9 @@ Atur di `.env`:
 | **Kawaii** | `.anime`, `.gacha` (`1`/`10`/`info`/`tukar`), `.koleksi` | Gambar anime acak, Gacha Waifu `N/R/SR/SSR` berkartu Canvas + Pity 50x, & album koleksi |
 | **Kawaii** | `.pet` (`adopsi`/`makan`/`main`/`tidur`/`nama`), `.toko`, `.ultah` | Pet Virtual berkartu Canvas, Butik Background/Bingkai/Gelar `.profil`, & pengingat ulang tahun WIB |
 | **Hiburan & Game** | `.kuis`, `.tebakgambar`, `.ramalan`, `.quotes`, `.suit`, `.slot` | Kuis trivia & tebak gambar rebus (jawab langsung di chat), Omikuji harian, kutipan anime, suit & mesin slot |
+| **Hiburan & Game** | `.duel` (`@lawan <taruhan>` / `terima` / `tolak` / `batal` / `status`) | Duel 1 lawan 1 dengan **escrow koin**; pemenang jawaban matematika tercepat mengambil pot |
+| **Hiburan & Game** | `.tebakkata` (`<kata>` / `nyerah` / `status`) | Wordle 5 huruf bahasa Indonesia, 6 kesempatan, hadiah koin + XP |
+| **Hiburan & Game** | `.turnamen` (`buat` / `ikut` / `main` / `tebak` / `papan` / `selesai` / `batal`) | Turnamen tebak kata berbayar; pot dibagi 60% / 30% / 10% ke juara |
 | **Owner** | `.bc`, `.bcmc`, `.bcdc`, `.bcall`, `.ya`, `.batal` | Broadcast ke WA / Minecraft / Discord / Semua dengan preview, konfirmasi 30 detik & cooldown 60 detik |
 | **Owner** | `.bridge`, `.start`, `.stop`, `.restart`, `.backup`, `.console`, `.backupdb` | Kelola bridge 2 arah + privasi, kontrol power & backup Pterodactyl, console ber-whitelist aman, & backup DB |
 | **Owner** | `.ban`, `.unban`, `.banlist`, `.self`, `.public`, `.maintenance` | Blokir/pulihkan user, daftar ban, kontrol Mode Self/Public, & Mode Maintenance berpesan kustom |
@@ -460,7 +477,7 @@ Atur di `.env`:
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (109 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (112 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
 
 ### Cara Menjalankan Cipi Panel
 ```bash

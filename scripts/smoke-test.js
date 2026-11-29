@@ -3153,6 +3153,241 @@ async function run() {
     configMod.security.backupEncryptRemovePlain = secSaved.removePlain;
   }
 
+  // =====================================================================
+  // GELOMBANG 8 — GAME CHAT: DUEL ESCROW, TEBAK KATA & TURNAMEN
+  // =====================================================================
+  const games = require('../lib/games');
+
+  // g3. Kamus & penilaian tebak kata
+  assert(games.WORDS.length >= 100, 'Kamus wajib berisi minimal 100 kata');
+  assert(games.WORDS.every((w) => /^[a-z]{5}$/.test(w)), 'Semua kata wajib 5 huruf a-z');
+  assert.strictEqual(new Set(games.WORDS).size, games.WORDS.length, 'Kamus tidak boleh duplikat');
+  assert.deepStrictEqual(games.scoreGuess('bunga', 'bunga'), ['correct', 'correct', 'correct', 'correct', 'correct']);
+  assert.deepStrictEqual(games.scoreGuess('bunga', 'bango'), ['correct', 'present', 'correct', 'correct', 'absent']);
+  assert.deepStrictEqual(games.scoreGuess('bunga', 'xxxxx'), ['absent', 'absent', 'absent', 'absent', 'absent']);
+
+  // g4. Duel PvP: escrow hanya saat diterima, pemenang dapat pot, tanpa bayar ganda
+  const duelA = '628770000001@s.whatsapp.net';
+  const duelB = '628770000002@s.whatsapp.net';
+  addBalance(duelA, 5000);
+  addBalance(duelB, 5000);
+  const duelChat = 'duel-smoke@g.us';
+  const createdDuel = games.createDuel({
+    chatJid: duelChat,
+    challengerJid: duelA,
+    challengerName: 'Penantang',
+    opponentJid: duelB,
+    opponentName: 'Lawan',
+    bet: 500,
+  });
+  assert(createdDuel.ok && createdDuel.duel.status === 'pending');
+  assert.strictEqual(createdDuel.duel.pot, 0, 'Pot duel pending wajib kosong');
+  assert.strictEqual(econ.getEconomy(duelA).balance, 5500, 'Koin belum boleh dipotong saat pending');
+  assert.strictEqual(econ.getEconomy(duelB).balance, 5500, 'Koin lawan belum boleh dipotong saat pending');
+  assert.strictEqual(games.createDuel({
+    chatJid: duelChat,
+    challengerJid: duelA,
+    opponentJid: duelB,
+    bet: 100,
+  }).reason, 'chat_busy', 'Duel ganda di satu chat wajib ditolak');
+
+  const acceptedDuel = games.acceptDuel({ chatJid: duelChat, actorJid: duelB, question: { question: '7 + 5', answer: 12 } });
+  assert(acceptedDuel.ok && acceptedDuel.duel.status === 'active');
+  assert.strictEqual(acceptedDuel.duel.pot, 1000, 'Pot wajib 2x taruhan setelah escrow');
+  assert.strictEqual(econ.getEconomy(duelA).balance, 5000);
+  assert.strictEqual(econ.getEconomy(duelB).balance, 5000);
+
+  const outsider = games.answerDuel(duelChat, '628770000009@s.whatsapp.net', '12');
+  assert.strictEqual(outsider.matched, false);
+  assert.strictEqual(outsider.outsider, true, 'Pemain luar tidak boleh mencuri jawaban');
+  assert.strictEqual(games.answerDuel(duelChat, duelA, '11').wrong, true, 'Jawaban salah wajib ditandai');
+
+  const duelWin = games.answerDuel(duelChat, duelA, ' 12 ');
+  assert(duelWin.matched && duelWin.outcome === 'correct');
+  assert.strictEqual(duelWin.payout, 1000, 'Pemenang wajib menerima seluruh pot');
+  assert.strictEqual(econ.getEconomy(duelA).balance, 6000);
+  assert.strictEqual(econ.getEconomy(duelB).balance, 5000, 'Saldo lawan tidak berubah setelah kalah');
+  assert.strictEqual(games.settleDuel(createdDuel.duel.id, duelA), null, 'Pembayaran ganda wajib ditolak');
+  assert.strictEqual(games.answerDuel(duelChat, duelA, '12').matched, false, 'Duel selesai tidak bisa dijawab lagi');
+
+  // Pending kedaluwarsa: tidak boleh mencetak koin baru
+  const expiredDuel = games.createDuel({
+    chatJid: 'duel-expired@g.us',
+    challengerJid: duelA,
+    opponentJid: duelB,
+    bet: 300,
+  });
+  assert(expiredDuel.ok);
+  getDb().run('UPDATE duels SET expires_at = ? WHERE id = ?', [Date.now() - 1000, expiredDuel.duel.id]);
+  const expiredAccept = games.acceptDuel({ chatJid: 'duel-expired@g.us', actorJid: duelB });
+  assert.strictEqual(expiredAccept.ok, false);
+  assert.strictEqual(expiredAccept.reason, 'expired');
+  assert.strictEqual(econ.getEconomy(duelA).balance, 6000, 'Duel pending kedaluwarsa tidak boleh menambah saldo');
+  assert.strictEqual(econ.getEconomy(duelB).balance, 5000, 'Duel pending kedaluwarsa tidak boleh menambah saldo');
+
+  // Restart bot: escrow duel aktif wajib dikembalikan
+  const beforeRestartA = econ.getEconomy(duelA).balance;
+  const beforeRestartB = econ.getEconomy(duelB).balance;
+  const restartDuel = games.createDuel({
+    chatJid: 'duel-restart@g.us',
+    challengerJid: duelA,
+    opponentJid: duelB,
+    bet: 400,
+  });
+  assert(restartDuel.ok);
+  assert(games.acceptDuel({ chatJid: 'duel-restart@g.us', actorJid: duelB }).ok);
+  const recovered = games.recoverGames();
+  assert(recovered.refundedDuels >= 1, 'Duel aktif wajib di-refund saat pemulihan');
+  assert.strictEqual(econ.getEconomy(duelA).balance, beforeRestartA, 'Escrow penantang wajib kembali');
+  assert.strictEqual(econ.getEconomy(duelB).balance, beforeRestartB, 'Escrow lawan wajib kembali');
+  assert.strictEqual(
+    getDb().get('SELECT status FROM duels WHERE id = ?', [restartDuel.duel.id]).status,
+    'cancelled',
+    'Duel yang diinterupsi wajib ditandai cancelled'
+  );
+
+  // g5. Tebak kata: validasi, warna, hadiah, gagal & nyerah
+  const wordChat = 'wordle-smoke@g.us';
+  const wordA = '628770000001@s.whatsapp.net';
+  const startedWordle = games.startWordle({ chatJid: wordChat, playerJid: wordA, playerName: 'Penantang', word: 'bunga' });
+  assert(startedWordle.ok && startedWordle.game.attemptsLeft === 6);
+  assert.strictEqual(games.startWordle({ chatJid: wordChat, playerJid: wordA }).reason, 'chat_busy');
+  assert.strictEqual(
+    games.guessWordle({ chatJid: wordChat, playerJid: wordA, guess: 'abc' }).reason,
+    'invalid_guess',
+    'Tebakan bukan 5 huruf wajib ditolak'
+  );
+  const wrongGuess = games.guessWordle({ chatJid: wordChat, playerJid: wordA, guess: 'bango' });
+  assert(wrongGuess.ok && wrongGuess.solved === false);
+  assert.deepStrictEqual(wrongGuess.marks, ['correct', 'present', 'correct', 'correct', 'absent']);
+  assert.strictEqual(wrongGuess.attemptsLeft, 5);
+  const balanceBeforeSolved = econ.getEconomy(wordA).balance;
+  const solvedWordle = games.guessWordle({ chatJid: wordChat, playerJid: wordA, guess: 'bunga' });
+  assert(solvedWordle.solved === true);
+  assert.strictEqual(solvedWordle.rewardCoins, 350, 'Hadiah wajib berkurang 50 per kesempatan terpakai');
+  assert.strictEqual(econ.getEconomy(wordA).balance, balanceBeforeSolved + 350);
+  assert.strictEqual(games.guessWordle({ chatJid: wordChat, playerJid: wordA, guess: 'bunga' }).reason, 'no_game');
+
+  assert(games.startWordle({ chatJid: wordChat, playerJid: wordA, word: 'kadal' }).ok);
+  const forfeited = games.forfeitWordle({ chatJid: wordChat, playerJid: wordA });
+  assert(forfeited.ok && forfeited.word === 'kadal');
+
+  assert(games.startWordle({ chatJid: wordChat, playerJid: wordA, word: 'bunga' }).ok);
+  getDb().run("UPDATE wordle_games SET expires_at = ? WHERE chat_jid = ? AND status = 'playing'", [
+    Date.now() - 1000,
+    wordChat,
+  ]);
+  const expiredWordle = games.guessWordle({ chatJid: wordChat, playerJid: wordA, guess: 'bunga' });
+  assert.strictEqual(expiredWordle.reason, 'expired', 'Permainan kedaluwarsa wajib menampilkan kata');
+  assert.strictEqual(expiredWordle.word, 'bunga');
+
+  assert(games.startWordle({ chatJid: wordChat, playerJid: wordA, word: 'bunga' }).ok);
+  let lastFail = null;
+  for (let i = 0; i < 6; i += 1) {
+    lastFail = games.guessWordle({ chatJid: wordChat, playerJid: wordA, guess: 'xxxxx' });
+  }
+  assert(lastFail.failed === true, 'Enam tebakan salah wajib menggagalkan permainan');
+  assert.strictEqual(lastFail.word, 'bunga');
+  assert.strictEqual(
+    getDb().get("SELECT status FROM wordle_games WHERE chat_jid = ? ORDER BY id DESC LIMIT 1", [wordChat]).status,
+    'failed'
+  );
+
+  // g6. Turnamen: biaya escrow, pembagian pot, pembatalan & refund
+  const turnHost = '628770000011@s.whatsapp.net';
+  const turnP1 = '628770000012@s.whatsapp.net';
+  const turnP2 = '628770000013@s.whatsapp.net';
+  const turnPoor = '628770000014@s.whatsapp.net';
+  addBalance(turnHost, 5000);
+  addBalance(turnP1, 5000);
+  addBalance(turnP2, 5000);
+  econ.deductBalance(turnPoor, econ.getEconomy(turnPoor).balance);
+  const turnChat = 'turnamen-smoke@g.us';
+
+  const tCreated = games.createTournament({
+    chatJid: turnChat,
+    hostJid: turnHost,
+    hostName: 'Tuan Rumah',
+    entryFee: 200,
+    minutes: 5,
+  });
+  assert(tCreated.ok && tCreated.tournament.pot === 200, 'Tuan rumah wajib otomatis ikut & membayar biaya');
+  const joinP1 = games.joinTournament({ chatJid: turnChat, playerJid: turnP1, playerName: 'Pemain Satu' });
+  assert(joinP1.ok && joinP1.tournament.pot === 400);
+  assert.strictEqual(
+    games.joinTournament({ chatJid: turnChat, playerJid: turnP1 }).reason,
+    'already_joined'
+  );
+  assert.strictEqual(games.joinTournament({ chatJid: turnChat, playerJid: turnPoor }).reason, 'insufficient_balance');
+  assert(games.startTournamentWord({ chatJid: turnChat, playerJid: turnHost }).ok);
+  assert(games.startTournamentWord({ chatJid: turnChat, playerJid: turnP1 }).ok);
+  assert.strictEqual(games.startTournamentWord({ chatJid: turnChat, playerJid: turnP1 }).reason, 'already_started');
+  const hostTourWord = getDb().get(
+    'SELECT word FROM tournament_entries WHERE tournament_id = ? AND jid = ?',
+    [tCreated.tournament.id, turnHost]
+  ).word;
+  const p1TourWord = getDb().get(
+    'SELECT word FROM tournament_entries WHERE tournament_id = ? AND jid = ?',
+    [tCreated.tournament.id, turnP1]
+  ).word;
+  const hostGuess = games.guessTournamentWord({ chatJid: turnChat, playerJid: turnHost, guess: hostTourWord });
+  assert(hostGuess.ok && hostGuess.solved === true);
+  const p1Wrong = games.guessTournamentWord({ chatJid: turnChat, playerJid: turnP1, guess: 'xxxxx' });
+  assert(p1Wrong.ok && p1Wrong.solved === false && p1Wrong.attemptsLeft === 5);
+  const p1Guess = games.guessTournamentWord({ chatJid: turnChat, playerJid: turnP1, guess: p1TourWord });
+  assert(p1Guess.solved === true);
+
+  const balanceBeforeSettle = econ.getEconomy(turnHost).balance;
+  const settledTurn = games.settleTournament(tCreated.tournament.id);
+  assert(settledTurn.ok && !settledTurn.cancelled);
+  assert.strictEqual(settledTurn.winners.length, 2, 'Dua peserta berarti dua penerima hadiah');
+  assert.deepStrictEqual(
+    settledTurn.winners.map((w) => w.amount),
+    [280, 120],
+    'Pembagian pot 70/30 wajib tepat'
+  );
+  assert.strictEqual(econ.getEconomy(turnHost).balance, balanceBeforeSettle + 280);
+  assert.strictEqual(
+    getDb().get('SELECT status FROM tournaments WHERE id = ?', [tCreated.tournament.id]).status,
+    'finished'
+  );
+  assert.strictEqual(games.settleTournament(tCreated.tournament.id).ok, false, 'Turnamen tidak boleh diselesaikan dua kali');
+
+  const tRefund = games.createTournament({
+    chatJid: 'turnamen-refund@g.us',
+    hostJid: turnHost,
+    hostName: 'Tuan Rumah',
+    entryFee: 300,
+    minutes: 5,
+  });
+  assert(tRefund.ok);
+  assert(games.joinTournament({ chatJid: 'turnamen-refund@g.us', playerJid: turnP2 }).ok);
+  const hostBeforeCancel = econ.getEconomy(turnHost).balance;
+  const p2BeforeCancel = econ.getEconomy(turnP2).balance;
+  const cancelledTurn = games.cancelTournament({ chatJid: 'turnamen-refund@g.us', actorJid: turnHost });
+  assert(cancelledTurn.ok && cancelledTurn.refundedEach === 300);
+  assert.strictEqual(econ.getEconomy(turnHost).balance, hostBeforeCancel + 300, 'Biaya tuan rumah wajib kembali');
+  assert.strictEqual(econ.getEconomy(turnP2).balance, p2BeforeCancel + 300, 'Biaya peserta wajib kembali');
+  assert.strictEqual(
+    games.cancelTournament({ chatJid: 'turnamen-refund@g.us', actorJid: turnP2 }).reason,
+    'no_tournament',
+    'Setelah dibatalkan tidak ada turnamen tersisa'
+  );
+
+  const tSolo = games.createTournament({
+    chatJid: 'turnamen-solo@g.us',
+    hostJid: turnHost,
+    hostName: 'Tuan Rumah',
+    entryFee: 0,
+    minutes: 5,
+  });
+  assert(tSolo.ok);
+  const soloSettle = games.settleTournament(tSolo.tournament.id);
+  assert(soloSettle.ok && soloSettle.cancelled === true, 'Peserta < 2 wajib dibatalkan');
+  assert.strictEqual(soloSettle.reason, 'not_enough_players');
+
+  games.stopGames();
+
   stopKawaiiSchedulers();
   stopCommunitySchedulers();
   closeDatabase();
@@ -3174,6 +3409,7 @@ async function run() {
   console.log('│ ✅ [44/45] Gelombang 5B (Staff Panel Multi-User, Broadcast Terjadwal, AI Translate + OCR, Misi Komunitas) lulus');
   console.log('│ ✅ [45/45] Gelombang 6 (Panel Guard, Lockdown Darurat, Rantai Audit Tamper-Evident, Postur Keamanan & Enkripsi Backup) lulus');
   console.log('│ ✅ [46/46] Gelombang 7 (Retensi Audit Log Ber-anchor & Restore Backup Terenkripsi) lulus');
+  console.log('│ ✅ [47/47] Gelombang 8 (Duel PvP Escrow, Tebak Kata Wordle & Turnamen Berpot) lulus');
   console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 9 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
 }
 
