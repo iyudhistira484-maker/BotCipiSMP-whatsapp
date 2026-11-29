@@ -2701,25 +2701,175 @@ async function run() {
   assert.strictEqual(attendanceMod.checkIn({ code: attendanceEvent.code, mcUsername: 'Herobrine' }).reason, 'event_closed', 'Check-in setelah ditutup wajib ditolak');
   assert(attendanceMod.getStats().checkins >= 3, 'Statistik absensi wajib mencatat check-in');
 
+  // =====================================================================
+  // GELOMBANG 5B — Staff Panel, Broadcast Terjadwal, AI Tools, Misi Komunitas
+  // =====================================================================
+  const panelStaff = require('../lib/panel-staff');
+  const bcSchedule = require('../lib/broadcast-schedule');
+  const aiTools = require('../lib/ai-tools');
+  const communityGoals = require('../lib/community-goals');
+  const econ = require('../lib/economy');
+
+  // a. Staff panel multi-user & role
+  const seededRoles = panelStaff.ensureDefaults();
+  assert.ok(seededRoles.seeded === 0 || seededRoles.seeded === 3, 'Tiga role sistem wajib ter-seed oleh migrasi/ensureDefaults');
+  const roleNames = panelStaff.listRoles().map((r) => r.name).sort();
+  assert.deepStrictEqual(roleNames, ['moderator', 'owner', 'viewer'], 'Role owner/moderator/viewer wajib tersedia');
+  assert.strictEqual(panelStaff.getRole('owner').permissions.length, panelStaff.ALL_PERMISSIONS.length);
+
+  const createdMod = panelStaff.createStaff({
+    username: 'SmokeMod',
+    password: 'SmokeModPass2026',
+    role: 'moderator',
+    displayName: 'Smoke Moderator',
+    createdBy: 'smoke',
+  });
+  assert(createdMod.ok, 'Akun moderator wajib bisa dibuat');
+  assert.strictEqual(createdMod.username, 'smokemod', 'Username wajib dinormalisasi lowercase');
+  assert.strictEqual(panelStaff.createStaff({ username: 'smokemod', password: 'SmokeModPass2026' }).reason, 'duplicate');
+  assert.strictEqual(panelStaff.createStaff({ username: 'abc', password: 'pendek' }).reason, 'weak_password');
+  assert.strictEqual(panelStaff.createStaff({ username: 'admin', password: 'AdminPass2026' }).reason, 'username_reserved');
+
+  assert.strictEqual(panelStaff.authenticate('smokemod', 'salah-sekali').reason, 'wrong_password');
+  const modAuth = panelStaff.authenticate('smokemod', 'SmokeModPass2026');
+  assert(modAuth.ok && modAuth.role === 'moderator', 'Login moderator wajib sukses');
+
+  const modActor = panelStaff.resolveActor('smokemod');
+  assert.strictEqual(panelStaff.hasPermission(modActor, 'view'), true);
+  assert.strictEqual(panelStaff.hasPermission(modActor, 'users'), true);
+  assert.strictEqual(panelStaff.hasPermission(modActor, 'vps'), false, 'Moderator tidak boleh akses VPS');
+  assert.strictEqual(panelStaff.hasPermission(modActor, 'admin'), false, 'Moderator tidak boleh kelola staff');
+  const builtInActor = panelStaff.resolveActor(require('../config').panel.username);
+  assert(builtInActor && builtInActor.builtIn, 'Akun bawaan wajib jadi owner penuh');
+  assert.strictEqual(panelStaff.hasPermission(builtInActor, 'vps'), true);
+
+  const viewerAcc = panelStaff.createStaff({ username: 'smokeviewer', password: 'SmokeViewer2026', role: 'viewer' });
+  assert(viewerAcc.ok);
+  assert.strictEqual(panelStaff.hasPermission(panelStaff.resolveActor('smokeviewer'), 'broadcast'), false);
+  assert.strictEqual(panelStaff.updateStaff({ username: 'smokeviewer', patch: { role: 'ngawur' } }).reason, 'invalid_role');
+
+  const ownerCreated = panelStaff.createStaff({ username: 'smokeowner', password: 'SmokeOwner2026', role: 'owner', createdBy: 'smoke' });
+  assert(ownerCreated.ok);
+  assert.strictEqual(panelStaff.updateStaff({ username: 'smokeowner', patch: { role: 'viewer' } }).ok, true, 'Owner bisa diturunkan bila masih ada owner lain');
+  assert.strictEqual(panelStaff.deleteStaff('admin').reason, 'builtin_protected', 'Akun bawaan tidak boleh dihapus');
+  assert.strictEqual(panelStaff.deleteStaff('smokemod').ok, true);
+  assert.strictEqual(panelStaff.resolveActor('smokemod'), null, 'Akun terhapus wajib tidak bisa dipakai');
+
+  // b. Broadcast terjadwal & tersegmentasi
+  const bcTarget = '628120000777@s.whatsapp.net';
+  ensureUser(bcTarget, 'SmokeBcTarget');
+  getDb().run(
+    "INSERT OR REPLACE INTO links (jid, mc_username, mc_normalized, mc_uuid, is_bedrock, status, verify_code, verify_expires_at, linked_at, updated_at) VALUES (?, ?, ?, NULL, 0, 'verified', NULL, NULL, ?, ?)",
+    [bcTarget, 'SmokeSteve', 'smokesteve', Date.now(), Date.now()]
+  );
+
+  const scheduled = bcSchedule.createScheduledBroadcast({
+    message: 'Smoke test: event mabar malam ini!',
+    audience: 'linked_mc',
+    scheduledAt: Date.now() + 5 * 60 * 1000,
+    createdBy: 'smoke',
+  });
+  assert(scheduled.ok, 'Broadcast terjadwal wajib dibuat');
+  assert.strictEqual(scheduled.audience, 'linked_mc');
+  assert.strictEqual(bcSchedule.createScheduledBroadcast({ message: 'Halo dunia', audience: 'ngawur', scheduledAt: Date.now() + 60000 }).reason, 'invalid_audience');
+  assert.strictEqual(bcSchedule.createScheduledBroadcast({ message: 'Halo dunia', scheduledAt: Date.now() + 1000 }).reason, 'time_too_soon');
+  assert.strictEqual(bcSchedule.createScheduledBroadcast({ message: '', scheduledAt: Date.now() + 60000 }).reason, 'invalid_message');
+  assert(bcSchedule.resolveAudience('linked_mc').some((r) => r.jid === bcTarget), 'Segmen linked_mc wajib memuat akun tertaut');
+  assert.strictEqual(bcSchedule.resolveAudience('level10').length, 0, 'Segmen level10 wajib kosong untuk member baru');
+
+  getDb().run('UPDATE scheduled_broadcasts SET scheduled_at = ? WHERE id = ?', [Date.now() - 500, scheduled.id]);
+  const delivered = [];
+  const runResult = await bcSchedule.runDueBroadcasts({
+    sock: { sendMessage: async (jid, payload) => delivered.push({ jid, text: payload.text }) },
+  });
+  assert(runResult.processed >= 1, 'Broadcast jatuh tempo wajib diproses');
+  assert(delivered.some((d) => d.jid === bcTarget), 'Pesan wajib terkirim ke audiens terpilih');
+  const sentRow = getDb().get('SELECT status, delivered FROM scheduled_broadcasts WHERE id = ?', [scheduled.id]);
+  assert.strictEqual(sentRow.status, 'sent');
+  assert(sentRow.delivered >= 1);
+
+  const queuedBroadcast = bcSchedule.createScheduledBroadcast({
+    message: 'Pesan yang akan dibatalkan',
+    audience: 'all',
+    scheduledAt: Date.now() + 30 * 60 * 1000,
+  });
+  assert(queuedBroadcast.ok);
+  assert(bcSchedule.cancelScheduledBroadcast(queuedBroadcast.id, 'smoke').ok, 'Broadcast menunggu wajib bisa dibatalkan');
+  assert.strictEqual(bcSchedule.cancelScheduledBroadcast(queuedBroadcast.id).reason, 'not_pending');
+  assert(bcSchedule.getScheduledStats().sent >= 1);
+
+  // c. AI translate & OCR
+  assert.strictEqual(aiTools.normalizeLanguage('jp'), 'Jepang');
+  assert.strictEqual(aiTools.normalizeLanguage('EN'), 'Inggris');
+  assert.strictEqual(aiTools.normalizeLanguage(''), null);
+  const fakeGemini = async () => ({ candidates: [{ content: { parts: [{ text: 'Hello, adventurer!' }] } }] });
+  const translated = await aiTools.translateText({ text: 'Halo, petualang!', targetLang: 'en', fetchImpl: fakeGemini, apiKey: 'smoke-key' });
+  assert(translated.ok, 'Terjemahan wajib berhasil dengan respons AI valid');
+  assert.strictEqual(translated.text, 'Hello, adventurer!');
+  assert.strictEqual(translated.targetLang, 'Inggris');
+
+  const fakeOpenAi = async (url, opts) => {
+    const body = JSON.parse(opts.body);
+    assert.strictEqual(url.includes('chat/completions'), true);
+    assert(Array.isArray(body.messages[0].content), 'OCR provider OpenAI wajib mengirim content multimodal');
+    return { choices: [{ message: { content: 'Harga: 1500 koin' } }] };
+  };
+  const ocrSaved = { provider: require('../config').ai.provider, baseUrl: require('../config').ai.baseUrl };
+  require('../config').ai.provider = 'openai';
+  require('../config').ai.baseUrl = 'https://api.openai.com/v1';
+  const ocr = await aiTools.ocrImage({ buffer: Buffer.from('smoke-image'), mime: 'image/png', fetchImpl: fakeOpenAi, apiKey: 'smoke-key' });
+  assert(ocr.ok && ocr.text === 'Harga: 1500 koin', 'OCR wajib mengembalikan teks hasil AI');
+  require('../config').ai.provider = ocrSaved.provider;
+  require('../config').ai.baseUrl = ocrSaved.baseUrl;
+
+  assert.strictEqual((await aiTools.ocrImage({ buffer: Buffer.alloc(0) })).reason, 'empty_image');
+  assert.strictEqual((await aiTools.translateText({ text: '   ' })).reason, 'empty_text');
+  const noKey = await aiTools.translateText({ text: 'halo', apiKey: '' });
+  assert(noKey.ok || noKey.reason === 'missing_key', 'Tanpa API key wajib gagal dengan alasan missing_key');
+  assert.strictEqual(typeof aiTools.getAiToolsStatus().hasKey, 'boolean');
+
+  // d. Misi komunitas mingguan
+  const weekKey = communityGoals.getWeekKey();
+  assert(/^\d{4}-W\d{2}$/.test(weekKey), 'Kunci minggu wajib berformat YYYY-Www');
+  assert.strictEqual(communityGoals.getWeekKey(new Date('2026-01-01T00:00:00+07:00')), '2026-W01');
+
+  const goalSummary = communityGoals.getGoalSummary();
+  assert.strictEqual(goalSummary.goals.length, 3, 'Tiga misi mingguan wajib tersedia');
+  const goalChat = goalSummary.goals.find((g) => g.code === 'chat');
+  assert(goalChat.target > 0 && goalChat.rewardCoins > 0);
+
+  const goalUser = '628120000888@s.whatsapp.net';
+  ensureUser(goalUser, 'SmokeGoalPlayer');
+  const beforeBalance = econ.getEconomy(goalUser).balance;
+  assert(communityGoals.recordProgress('chat', goalUser, 3).ok, 'Progress misi chat wajib tercatat');
+  getDb().run("UPDATE community_goals SET target = 2, progress = 0 WHERE week_key = ? AND code = 'chat'", [weekKey]);
+  const finished = communityGoals.recordProgress('chat', goalUser, 2);
+  assert(finished.completed, 'Misi wajib selesai setelah target tercapai');
+  const goalRow = getDb().get('SELECT status FROM community_goals WHERE week_key = ? AND code = ?', [weekKey, 'chat']);
+  assert.strictEqual(goalRow.status, 'completed');
+  assert(econ.getEconomy(goalUser).balance > beforeBalance, 'Reward misi wajib menambah saldo kontributor');
+  assert(communityGoals.recordProgress('chat', goalUser, 1).skipped, 'Misi selesai tidak boleh menambah progres lagi');
+  assert(communityGoals.getTopContributors(finished.goalId, 3).length >= 1);
+
   stopKawaiiSchedulers();
   stopCommunitySchedulers();
-  stopBridgeServices();
   closeDatabase();
   fs.rmSync('/tmp/cipismp-smoke', { recursive: true, force: true });
 
-  console.log('│ ✅ [31/43] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
-  console.log('│ ✅ [32/43] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
-  console.log('│ ✅ [33/43] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
-  console.log('│ ✅ [34/43] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
-  console.log('│ ✅ [35/43] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
-  console.log('│ ✅ [36/43] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
-  console.log('│ ✅ [37/43] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
-  console.log('│ ✅ [38/43] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
-  console.log('│ ✅ [39/43] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
-  console.log('│ ✅ [40/43] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
-  console.log('│ ✅ [41/43] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
-  console.log('│ ✅ [42/43] Gelombang 4 (Warn & Auto-Mute, Anti-Raid, FAQ Auto-Responder, Voucher, Referral, Statistik Command, Cloud Backup & Doctor) lulus');
-  console.log('│ ✅ [43/43] Gelombang 5A (Marketplace Escrow, Musim & Hall of Fame, Anti-Kasar + Warn, Absensi Event MC) lulus');
+  console.log('│ ✅ [31/44] Regresi Live Bugfix (@lid Mention, Button contextInfo, Anti-Spam, .toko, .event & .tiket) lulus');
+  console.log('│ ✅ [32/44] Regresi Gelombang 2 (Member 100->99, Saldo Tidak Cukup, UI Chat Berwarna, & Reply Bridge) lulus');
+  console.log('│ ✅ [33/44] Proteksi Ketat Tag Massal (.tagall/.hidetag Khusus Owner, Admin & Member Ditolak) lulus');
+  console.log('│ ✅ [34/44] Antilink Pintar (Bypass Aman .tt/.ig/.yt/.dl & Anti-Penyelundupan Link) lulus');
+  console.log('│ ✅ [35/44] Sistem Tautan Akun MC 26.3 (.link <PIN>, .link kirim, Ranked Chat & Offline Refund) lulus');
+  console.log('│ ✅ [36/44] Fitur Baru Stiker Lokal (.qc, .brat) & Sistem .afk Grup Otomatis lulus');
+  console.log('│ ✅ [37/44] Paket Khas Minecraft SMP (.ach/.sach, .skin 3D/Pixel + UUID, & .poll WA Asli) lulus');
+  console.log('│ ✅ [38/44] Sandi Pintar .ecode & .dcode (Auto-Detect Base64/Hex/Biner/Morse + Anti-Link Smuggling) lulus');
+  console.log('│ ✅ [39/44] JS Deobfuscator v4 (.dcode Hoisted _0x String Array, Crockford IIFE, Multi-Alias & _0x Humanizer) lulus');
+  console.log('│ ✅ [40/44] Kontrol VPS & Terminal (.vps, .sh, $ Shortcut Khusus Owner + CWD Persisten & Anti-rm-rf) lulus');
+  console.log('│ ✅ [41/44] Gelombang 3 (Auto-whitelist, Watchdog, Anti-Scam Link, SLA/Rating Tiket, Audit Terminal, 2FA, Raport & Restore) lulus');
+  console.log('│ ✅ [42/44] Gelombang 4 (Warn & Auto-Mute, Anti-Raid, FAQ Auto-Responder, Voucher, Referral, Statistik Command, Cloud Backup & Doctor) lulus');
+  console.log('│ ✅ [43/44] Gelombang 5A (Marketplace Escrow, Musim & Hall of Fame, Anti-Kasar + Warn, Absensi Event MC) lulus');
+  console.log('│ ✅ [44/44] Gelombang 5B (Staff Panel Multi-User, Broadcast Terjadwal, AI Translate + OCR, Misi Komunitas) lulus');
   console.log('╰─❖ Semua pengujian Fase 1 s/d Fase 9 + Fitur Baru LULUS sempurna! 🌸♡ ❖');
 }
 

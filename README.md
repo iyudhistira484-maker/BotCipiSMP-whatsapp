@@ -326,9 +326,34 @@ Atur di `.env`:
 3. **Anti-kasar (`.antikasar`)**: 24 kata bawaan + deteksi obfuscation (`k0nt0l`, `a$u`), per-grup `on/off`, admin bisa menambah/menghapus kata. Pelanggaran otomatis menghapus pesan dan **menjadi warn** (berujung auto-mute sesuai `WARN_MUTE_THRESHOLD`).
 4. **Absensi event MC (`.absen`)**: admin membuka event → bot menerbitkan kode `EV-XXXXXX`. Pemain cukup mengetik kode di chat Minecraft; bot mencatat kehadiran, mengirim konfirmasi ke grup bridge, dan memberi koin + XP untuk akun yang sudah tertaut. Rekap (`.absen cek <kode>`) & riwayat tampil di panel *Comms*.
 
+### K. Gelombang 5B — Staff Panel, Broadcast Terjadwal, AI Tools & Misi Komunitas
+
+| Variabel `.env` | Default | Penjelasan |
+|---|---|---|
+| `PANEL_STAFF_ENABLED` | `true` | Akun staff panel tambahan (multi-user) |
+| `PANEL_STAFF_MAX` | `10` | Batas akun staff tambahan |
+| `PANEL_STAFF_REVOKE_ON_ROLE` | `true` | Cabut sesi saat role/status akun berubah |
+| `BC_SCHEDULE_ENABLED` | `true` | Broadcast terjadwal |
+| `BC_SCHEDULE_MAX_PENDING` | `20` | Batas antrean broadcast |
+| `BC_SCHEDULE_MAX_RECIPIENTS` | `500` | Batas penerima per broadcast |
+| `BC_SCHEDULE_MAX_DAYS` | `30` | Jarak jadwal maksimal (hari) |
+| `AI_TOOLS_ENABLED` | `true` | Terjemahan & OCR via AI (butuh `AI_API_KEY`) |
+| `AI_TOOLS_TIMEOUT_MS` | `30000` | Timeout permintaan AI tools |
+| `AI_OCR_MAX_BYTES` | `6291456` | Batas ukuran gambar OCR |
+| `FREE_AI_TOOLS_LIMIT` / `PREMIUM_AI_TOOLS_LIMIT` | `20` / `150` | Kuota harian translate + OCR |
+| `COMMUNITY_GOALS_ENABLED` | `true` | Misi komunitas mingguan |
+| `GOAL_CHAT_TARGET` / `GOAL_COMMAND_TARGET` / `GOAL_MC_LINK_TARGET` | `500` / `300` / `15` | Target misi minggu berjalan |
+| `GOAL_CHAT_REWARD` / `GOAL_COMMAND_REWARD` / `GOAL_MC_LINK_REWARD` | `1500` / `1500` / `2500` | Hadiah koin per misi |
+| `GOAL_MIN_REWARD` | `100` | Hadiah minimal per kontributor |
+
+1. **Staff panel multi-user & role**: akun bawaan `PANEL_USERNAME` tetap **Owner** penuh, lalu Owner bisa menambah akun `moderator` (operasional: console, Minecraft, users, broadcast, backup) atau `viewer` (hanya baca) dari kartu *Panel Staff & Roles* di tab **Security**. Setiap endpoint dipetakan ke permission (`view`, `console`, `vps`, `minecraft`, `users`, `broadcast`, `backup`, `security`, `admin`), sesi otomatis dicabut saat role/status berubah, dan akun terakhir tidak bisa dikunci.
+2. **Broadcast terjadwal & tersegmentasi (`.jadwal`)**: `jadwal <waktu> <segmen> | <pesan>` — waktu menerima `2j`, `besok 19:30`, atau `2026-12-01 19:30`; segmen `all`, `vip`, `active7d`, `level10`, `linked_mc`, `groups`. Worker memeriksa antrean tiap 30 detik dan mengirim lewat socket WhatsApp aktif; panel *Comms* menyediakan form, daftar jadwal, dan tombol batal.
+3. **AI Translate & OCR (`.tr`, `.ocr`)**: memakai provider AI yang sama dengan `.ai` (`gemini`/`openai`/`groq`/`openrouter`, butuh `AI_API_KEY`). `.tr en <teks>` atau balas pesan lalu `.tr jp`; `.ocr` membaca teks dari foto/screenshot (Gemini via `inline_data`, provider kompatibel OpenAI via `image_url`). Keduanya memakai kuota harian `ai_tools` dan tetap jalan walau panel/DB sedang sibuk.
+4. **Misi komunitas mingguan (`.misi`)**: tiga target bersama per minggu ISO (pesan, command, tautan MC) dihitung otomatis dari aktivitas member; saat target tercapai, koin dibagi ke seluruh kontributor (minimal `GOAL_MIN_REWARD`) dan Owner mendapat notifikasi. Progres lengkap dengan bar, kontributor, dan hadiah tampil di `.misi` serta kartu *Community Goals* di panel **Comms**.
+
 ---
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 9 — 102 Command Utama)
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 10 — 106 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
@@ -341,12 +366,14 @@ Atur di `.env`:
 | **Ekonomi & Level** | `.saldo`, `.daily`, `.weekly`, `.kerja`, `.transfer`, `.leaderboard` (`saldo`/`level`), `.level` | Dompet Sakura Coin, klaim beruntun, kerja kawaii, transfer koin, kartu Top 10 & progres XP otomatis |
 | **Ekonomi & Level** | `.redeem`, `.ajak` (`top`), `.pakai` | Tukar voucher, program undang teman (kode unik), & bonus koin pemula |
 | **Ekonomi & Level** | `.pasar` (`jual`/`beli`/`batal`/`saya`), `.musim` (`hof`/`tutup`) | Marketplace escrow antar pemain & papan poin musim + Hall of Fame |
+| **Tools** | `.tr` (`translate`), `.ocr` | Terjemahan AI & baca teks dari gambar/screenshot (kuota harian `ai_tools`) |
 | **Tools** | `.sticker` (`.s` / `.s crop` / `.s Pack \| Author`), `.toimg` | Pembuat stiker foto & video/GIF ber-EXIF serta pengubah stiker menjadi PNG |
 | **Tools** | `.tiktok` (`.tt`), `.ig`, `.yt` / `.ytmp3`, `.dl` | Downloader TikTok tanpa WM, Reels/Post IG, YouTube MP4/MP3 & auto-router dengan fallback API + info sisa limit |
 | **Minecraft & AI** | `.server` (`.mc` / `.ip`), `.ai` (`.tanya`) | Kartu status server Minecraft (Java + Geyser Bedrock) via `mcsrvstat` & chat AI multi-provider berlimit harian |
 | **Minecraft & AI** | `.link` (`bedrock` / `verif`), `.unlink`, `.akun`, `.tukar` | Verifikasi akun WA $\leftrightarrow$ Minecraft Java/Bedrock, info jam bermain, & tukar koin ke item in-game berkuota harian (auto-refund bila gagal) |
 | **Komunitas** | `.giveaway` (`list`/`buat`/`end`/`reroll`/`batal`), `.ikut` | Giveaway berdurasi dengan tombol publik & undian pemenang + pembagian koin otomatis |
 | **Komunitas** | `.absen` (`buka`/`tutup`/`cek`) | Absensi event MC via kode check-in di chat in-game |
+| **Komunitas** | `.misi` (`goals`) | Progres misi komunitas mingguan: pesan, command & tautan MC + reward koin |
 | **Komunitas** | `.event` (`tambah`/`uji`/`hapus`), `.lapor`, `.tiket` (`balas`/`tutup`) | Pengingat event sekali/berulang via `node-cron` WIB & tiket bantuan 2 arah WA $\leftrightarrow$ Discord |
 | **Komunitas** | `.topserver` (`playtime`/`quest`), `.quest` (`klaim`) | Kartu Canvas Top 10 Jam Main MC / Penyelesai Misi & 3 Quest Harian acak per user (reset 00:00 WIB) |
 | **Kawaii** | `.anime`, `.gacha` (`1`/`10`/`info`/`tukar`), `.koleksi` | Gambar anime acak, Gacha Waifu `N/R/SR/SSR` berkartu Canvas + Pity 50x, & album koleksi |
@@ -355,6 +382,7 @@ Atur di `.env`:
 | **Owner** | `.bc`, `.bcmc`, `.bcdc`, `.bcall`, `.ya`, `.batal` | Broadcast ke WA / Minecraft / Discord / Semua dengan preview, konfirmasi 30 detik & cooldown 60 detik |
 | **Owner** | `.bridge`, `.start`, `.stop`, `.restart`, `.backup`, `.console`, `.backupdb` | Kelola bridge 2 arah + privasi, kontrol power & backup Pterodactyl, console ber-whitelist aman, & backup DB |
 | **Owner** | `.ban`, `.unban`, `.banlist`, `.self`, `.public`, `.maintenance` | Blokir/pulihkan user, daftar ban, kontrol Mode Self/Public, & Mode Maintenance berpesan kustom |
+| **Owner** | `.jadwal` (`batal`) | Broadcast terjadwal & tersegmentasi (vip, aktif 7 hari, level 10, akun MC tertaut) |
 | **Owner** | `.voucher` (`buat`/`daftar`/`hapus`), `.doctor` (`.health`), `.addprem`, `.delprem`, `.listprem`, `.restartbot` (`.reload`), `.eval`, `.logs`, `.whitelist` (`status`/`sync`/`cek`/`hapus`) | Kelola Sakura VIP berdurasi, hot-reload command / restart proses bot, sandbox `.eval` aman, & panel diagnostik 24/7 |
 
 ---
@@ -366,7 +394,7 @@ Atur di `.env`:
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (90 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets`, `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid), serta `Audit & Access` (`HMAC-SHA256` session + rate-limiter) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, dan halaman publik `/status`.
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (106 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, dan halaman publik `/status`.
 
 ### Cara Menjalankan Cipi Panel
 ```bash

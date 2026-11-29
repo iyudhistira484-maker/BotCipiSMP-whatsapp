@@ -131,10 +131,12 @@ const config = {
     free: {
       ai: Number(process.env.FREE_AI_LIMIT || 15),
       downloader: Number(process.env.FREE_DOWNLOADER_LIMIT || 15),
+      ai_tools: Number(process.env.FREE_AI_TOOLS_LIMIT || 20),
     },
     premium: {
       ai: Number(process.env.PREMIUM_AI_LIMIT || 100),
       downloader: Number(process.env.PREMIUM_DOWNLOADER_LIMIT || 100),
+      ai_tools: Number(process.env.PREMIUM_AI_TOOLS_LIMIT || 150),
     },
   },
 
@@ -466,6 +468,45 @@ const config = {
     rewardCoins: Math.max(0, Number(process.env.ATTENDANCE_REWARD_COINS || 500)),
     rewardXp: Math.max(0, Number(process.env.ATTENDANCE_REWARD_XP || 60)),
     maxOpenEvents: Math.max(1, Number(process.env.ATTENDANCE_MAX_OPEN || 3)),
+  },
+
+  // Panel staff multi-user & role
+  staff: {
+    enabled: parseBool(process.env.PANEL_STAFF_ENABLED, true),
+    maxAccounts: Math.max(1, Number(process.env.PANEL_STAFF_MAX || 10)),
+    revokeOnRoleChange: parseBool(process.env.PANEL_STAFF_REVOKE_ON_ROLE, true),
+  },
+
+  // Broadcast terjadwal
+  scheduledBroadcast: {
+    enabled: parseBool(process.env.BC_SCHEDULE_ENABLED, true),
+    maxPending: Math.max(1, Number(process.env.BC_SCHEDULE_MAX_PENDING || 20)),
+    maxRecipients: Math.max(10, Number(process.env.BC_SCHEDULE_MAX_RECIPIENTS || 500)),
+    maxDaysAhead: Math.max(1, Number(process.env.BC_SCHEDULE_MAX_DAYS || 30)),
+  },
+
+  // AI tools (translate & OCR)
+  aiTools: {
+    enabled: parseBool(process.env.AI_TOOLS_ENABLED, true),
+    dailyLimit: Math.max(1, Number(process.env.AI_TOOLS_DAILY_LIMIT || 25)),
+    maxOcrBytes: Math.max(1024, Number(process.env.AI_OCR_MAX_BYTES || 6 * 1024 * 1024)),
+    timeoutMs: Math.max(5000, Number(process.env.AI_TOOLS_TIMEOUT_MS || 30000)),
+  },
+
+  // Misi komunitas mingguan
+  communityGoals: {
+    enabled: parseBool(process.env.COMMUNITY_GOALS_ENABLED, true),
+    targets: {
+      chat: Math.max(10, Number(process.env.GOAL_CHAT_TARGET || 500)),
+      command: Math.max(10, Number(process.env.GOAL_COMMAND_TARGET || 300)),
+      mc_link: Math.max(1, Number(process.env.GOAL_MC_LINK_TARGET || 15)),
+    },
+    rewards: {
+      chat: Math.max(0, Number(process.env.GOAL_CHAT_REWARD || 1500)),
+      command: Math.max(0, Number(process.env.GOAL_COMMAND_REWARD || 1500)),
+      mc_link: Math.max(0, Number(process.env.GOAL_MC_LINK_REWARD || 2500)),
+    },
+    minContributorReward: Math.max(0, Number(process.env.GOAL_MIN_REWARD || 100)),
   },
 
   // Cipi Panel (Web Control Dashboard bergaya Pterodactyl)
