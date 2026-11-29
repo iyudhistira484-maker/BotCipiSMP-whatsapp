@@ -126,6 +126,34 @@ npm run pm2:stop
 ### B. Di Hosting Panel (Pterodactyl)
 Gunakan `./start.sh` sebagai startup script atau `node index.js`. Script `start.sh` sudah memiliki loop auto-restart aman dengan jeda 5 detik apabila proses berhenti tak terduga.
 
+### C. Update Bot di VPS (satu perintah)
+`scripts/update-vps.sh` melakukan seluruh langkah update dengan aman: backup database + `.env`, tarik update **fast-forward saja**, pasang dependency bila `package.json` berubah, restart PM2, lalu health check panel.
+
+```bash
+bash scripts/update-vps.sh               # update normal
+bash scripts/update-vps.sh --dry-run     # lihat rencana, tidak mengubah file
+bash scripts/update-vps.sh --stash       # simpan perubahan lokal dulu
+bash scripts/update-vps.sh --rollback    # balik ke commit sebelum update terakhir
+bash scripts/update-vps.sh --rollback --restore-db   # + pulihkan snapshot database
+```
+
+| Opsi | Fungsi |
+|---|---|
+| `--dry-run` | Hanya menampilkan rencana (commit lama → baru, backup, restart) |
+| `--stash` | `git stash` perubahan lokal sebelum update |
+| `--no-restart` | Tarik kode tanpa restart (untuk Pterodactyl yang restart sendiri) |
+| `--no-health` | Lewati health check (kalau panel memang tidak dijalankan di port itu) |
+| `--rollback [sha]` | Kembali ke commit sebelumnya (atau `sha` tertentu) |
+| `--restore-db [file]` | Ikut memulihkan database dari snapshot `backups/pre-update-*` |
+| `--force` | Izinkan rollback meski ada perubahan lokal |
+
+Catatan penting:
+- Backup DB memakai **SQLite backup API** (konsisten walau bot sedang menulis), disimpan di `backups/pre-update-<waktu>-*.db`; `.env` ikut dibackup dengan mode `600`.
+- Riwayat rollback disimpan di `backups/.last-update` (commit lama, commit baru, path backup DB).
+- Health check membaca `PANEL_PORT` lalu `PORT` dari `.env` (default `3000`). Kalau bot tidak menjalankan panel, pakai `--no-health`.
+- Tanpa PM2 (Pterodactyl), jalankan dengan `--no-restart` lalu restart dari panel hosting.
+- Script menolak update bila riwayat git berbeda (bukan fast-forward) — selesaikan manual dengan `git pull --rebase origin main` lalu ulangi.
+
 ---
 
 ## 6. Tombol Interaktif (`USE_BUTTONS`), Fallback & Risikonya
