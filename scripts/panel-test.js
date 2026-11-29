@@ -358,15 +358,15 @@ async function main() {
     }
   });
 
-  // 6. Overview, Power, Runtime Switches, Pairing & 89-Command Registry
-  await step('Overview, Power, Runtime Switches & 89-Command Registry verified', async () => {
+  // 6. Overview, Power, Runtime Switches, Pairing & 90-Command Registry
+  await step('Overview, Power, Runtime Switches & 90-Command Registry verified', async () => {
     const ov = await req('/api/overview');
     assert.equal(ov.status, 200);
-    assert.equal(ov.data.overview.instance.commands.commandsCount, 89);
+    assert.equal(ov.data.overview.instance.commands.commandsCount, 90);
 
     const cmds = await req('/api/commands');
     assert.equal(cmds.status, 200);
-    assert.equal(cmds.data.commands.length, 89);
+    assert.equal(cmds.data.commands.length, 90);
 
     for (const ownerStrictName of ['tagall', 'hidetag', 'vps', 'sh']) {
       const cmdObj = cmds.data.commands.find((c) => c.name === ownerStrictName);
@@ -768,6 +768,128 @@ async function main() {
     assert.ok(t.memory.osTotalBytes > 0 && t.memory.osUsedBytes > 0, 'telemetry.memory.osTotalBytes & osUsedBytes wajib sesuai spesifikasi RAM fisik VPS');
     assert.ok(typeof t.runtime.pid === 'number' && t.runtime.pid > 0, 'telemetry.runtime.pid wajib tersedia untuk statistik proses Bot');
     assert.ok(t.host && t.host.cpuModel && t.host.distro, 'telemetry.host wajib memuat spesifikasi CPU & OS VPS');
+  });
+
+  // 19. Security: 2FA TOTP + sesi per-device + logout semua
+  await step('Security: 2FA TOTP enforced on login, sessions revocable', async () => {
+    const panel2fa = require('../lib/panel-2fa');
+
+    const status1 = await req('/api/security/status');
+    assert.equal(status1.status, 200);
+    assert.equal(status1.data.enabled, false);
+    assert.ok(Array.isArray(status1.data.sessions) && status1.data.sessions.length >= 1, 'login sebelumnya wajib tercatat sebagai sesi');
+
+    const setup = await req('/api/security/2fa/setup', { method: 'POST' });
+    assert.equal(setup.status, 200);
+    assert.ok(setup.data.secret && setup.data.secret.length >= 16, 'setup 2FA wajib mengembalikan secret base32');
+
+    const code = panel2fa.totpAt(setup.data.secret, Date.now());
+    const enabled = await req('/api/security/2fa/enable', { method: 'POST', body: { code } });
+    assert.equal(enabled.status, 200);
+    assert.equal(enabled.data.ok, true);
+
+    // Login tanpa kode 2FA wajib ditolak dengan flag requires2fa
+    const blocked = await req('/api/auth/login', {
+      method: 'POST',
+      cookie: '',
+      body: { username: 'admin', password: 'CipiPanel_SuperSecret_2026!' },
+    });
+    assert.equal(blocked.status, 401);
+    assert.equal(blocked.data.requires2fa, true);
+
+    const freshCode = panel2fa.totpAt(panel2fa.getSecret(), Date.now());
+    const withTotp = await req('/api/auth/login', {
+      method: 'POST',
+      cookie: '',
+      body: { username: 'admin', password: 'CipiPanel_SuperSecret_2026!', totp: freshCode },
+    });
+    assert.equal(withTotp.status, 200, 'login dengan kode 2FA valid wajib sukses');
+
+    const sessions = await req('/api/security/sessions');
+    assert.equal(sessions.status, 200);
+    assert.ok(sessions.data.sessions.length >= 2, 'setiap login wajib punya sesi sendiri');
+
+    const target = sessions.data.sessions.find((x) => x.jti !== sessions.data.currentJti && !x.revoked);
+    assert.ok(target, 'harus ada sesi lain untuk diuji revoke');
+    const revoked = await req('/api/security/sessions/revoke', { method: 'POST', body: { jti: target.jti } });
+    assert.equal(revoked.status, 200);
+    assert.equal(panel2fa.isSessionActive(target.jti), false, 'sesi yang di-revoke wajib langsung tidak aktif');
+
+    const disableCode = panel2fa.totpAt(panel2fa.getSecret(), Date.now());
+    const disabled = await req('/api/security/2fa/disable', { method: 'POST', body: { code: disableCode } });
+    assert.equal(disabled.status, 200);
+    assert.equal(panel2fa.is2faEnabled(), false);
+  });
+
+  // 20. Watchdog insiden server + probe manual
+  await step('Watchdog: incidents endpoint + manual probe + resolve', async () => {
+    const watchdog = require('../lib/server-watchdog');
+    watchdog.recordIncident({
+      kind: 'server_down',
+      severity: 'critical',
+      message: 'Unit test: server tidak merespons',
+      details: { test: true },
+    });
+
+    const list = await req('/api/minecraft/incidents?limit=10');
+    assert.equal(list.status, 200);
+    assert.ok(list.data.watchdog && typeof list.data.watchdog.enabled === 'boolean');
+    assert.ok(list.data.incidents.some((i) => i.kind === 'server_down'), 'insiden uji wajib muncul di panel');
+
+    const probe = await req('/api/minecraft/watchdog', { method: 'POST' });
+    assert.equal(probe.status, 200);
+    assert.ok(probe.data.sample, 'probe manual wajib mengembalikan sampel kondisi server');
+
+    const open = list.data.incidents.find((i) => !i.resolvedAt);
+    assert.ok(open, 'harus ada insiden terbuka untuk diuji resolve');
+    const resolved = await req('/api/minecraft/incidents/resolve', { method: 'POST', body: { id: open.id } });
+    assert.equal(resolved.status, 200);
+    assert.ok(resolved.data.incidents.every((i) => i.id !== open.id || i.resolvedAt), 'insiden wajib tertandai selesai');
+  });
+
+  // 21. Raport mingguan
+  await step('Weekly report endpoint returns real WIB aggregates', async () => {
+    const weekly = await req('/api/report/weekly');
+    assert.equal(weekly.status, 200);
+    assert.ok(weekly.data.preview && weekly.data.preview.text.includes('ʀᴀᴘᴏʀᴛ ᴍɪɴɢɢᴜᴀɴ'), 'preview raport wajib berisi teks raport');
+    assert.ok(typeof weekly.data.preview.users.total === 'number' && weekly.data.preview.users.total >= 1);
+
+    const sent = await req('/api/report/weekly/send', { method: 'POST' });
+    assert.equal(sent.status, 200);
+    assert.ok(sent.data.text.includes('ᴍɪɴᴇᴄʀᴀꜰᴛ'), 'raport kirim-now wajib mengembalikan teks lengkap');
+  });
+
+  // 22. Audit terminal VPS
+  await step('Terminal audit trail records .sh / panel exec with redaction', async () => {
+    const terminalAudit = require('../lib/terminal-audit');
+    terminalAudit.logTerminalExec({ actorJid: 'panel:admin', source: 'panel', command: 'pm2 list', exitCode: 0, durationMs: 9 });
+
+    const audit = await req('/api/terminal/audit?limit=20');
+    assert.equal(audit.status, 200);
+    assert.ok(audit.data.total >= 1);
+    assert.ok(
+      audit.data.entries.some((e) => e.command === 'pm2 list' && e.source === 'panel'),
+      'entri audit terminal wajib terbaca dari API'
+    );
+
+    const ledger = await req('/api/audit?limit=20&category=terminal');
+    assert.equal(ledger.status, 200);
+    assert.ok(ledger.data.logs.length >= 1, 'kategori terminal wajib tersedia di audit ledger');
+  });
+
+  // 23. Restore backup (aman + wajib konfirmasi)
+  await step('Backup restore: confirmation guard, simulated restore, safety snapshot', async () => {
+    const created = await req('/api/backups/create', { method: 'POST' });
+    assert.equal(created.status, 200);
+    const fileName = created.data.backup.fileName;
+
+    const noConfirm = await req('/api/backups/restore', { method: 'POST', body: { file: fileName } });
+    assert.equal(noConfirm.status, 400, 'restore tanpa konfirmasi RESTORE wajib ditolak');
+
+    const ok = await req('/api/backups/restore', { method: 'POST', body: { file: fileName, confirm: 'RESTORE' } });
+    assert.equal(ok.status, 200);
+    assert.equal(ok.data.simulated, true, 'DRY_RUN membuat restore tersimulasi');
+    assert.ok(ok.data.safetyBackup, 'restore wajib membuat backup pengaman');
   });
 
   await stopControlPanelServer();

@@ -18,12 +18,12 @@
   <meta name="theme-color" content="#07060F" media="(prefers-color-scheme: dark)" />
   <meta name="theme-color" content="#f3f6fa" media="(prefers-color-scheme: light)" />
   <meta name="application-name" content="Cipi Panel" />
-  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=20261201c" />
-  <link rel="icon" type="image/png" sizes="192x192" href="/assets/logo-cp-192.png?v=20261201c" />
-  <link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-cp-180.png?v=20261201c" />
-  <link rel="manifest" href="/manifest.webmanifest?v=20261201c" />
-  <link rel="stylesheet" href="/vendor/xterm.css?v=20261201c" />
-  <link rel="stylesheet" href="/styles.css?v=20261201c" />
+  <link rel="icon" type="image/png" sizes="32x32" href="/assets/favicon-32.png?v=20261215a" />
+  <link rel="icon" type="image/png" sizes="192x192" href="/assets/logo-cp-192.png?v=20261215a" />
+  <link rel="apple-touch-icon" sizes="180x180" href="/assets/logo-cp-180.png?v=20261215a" />
+  <link rel="manifest" href="/manifest.webmanifest?v=20261215a" />
+  <link rel="stylesheet" href="/vendor/xterm.css?v=20261215a" />
+  <link rel="stylesheet" href="/styles.css?v=20261215a" />
 </head>
 <body>
   <!-- ═══ Authentication Gate ═══ -->
@@ -32,7 +32,7 @@
       <div class="auth-header">
         <div class="cp-brand">
           <span class="cp-mark" aria-hidden="true">
-            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261201c" alt="" width="34" height="34" draggable="false" decoding="async" />
+            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261215a" alt="" width="34" height="34" draggable="false" decoding="async" />
           </span>
           <div class="cp-brand-text">
             <span class="cp-brand-title">Cipi Panel</span>
@@ -55,6 +55,10 @@
           <label class="field-label" for="loginPassword">PANEL_PASSWORD / Startup PIN</label>
           <input id="loginPassword" type="password" class="input mono" placeholder="••••••••••••" autocomplete="current-password" required />
         </div>
+        <div id="loginTotpField" class="auth-field hidden">
+          <label class="field-label" for="loginTotp">Kode 2FA (6 digit)</label>
+          <input id="loginTotp" type="text" class="input mono" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" />
+        </div>
         <div class="auth-actions">
           <button type="submit" class="btn btn-primary btn-block">Authenticate Session</button>
           <button type="button" id="btnQuickPreview" class="btn btn-block hidden">Enter Sandbox Preview</button>
@@ -72,7 +76,7 @@
       <div class="sidebar-top">
         <div class="cp-brand">
           <span class="cp-mark" title="CP — Cipi Panel">
-            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261201c" alt="CP Logo" width="34" height="34" draggable="false" decoding="async" />
+            <img class="cp-logo-img" src="/assets/logo-cp-badge.png?v=20261215a" alt="CP Logo" width="34" height="34" draggable="false" decoding="async" />
           </span>
           <div class="cp-brand-text">
             <span class="cp-brand-title">Cipi Panel</span>
@@ -105,7 +109,7 @@
             <svg width="15" height="15" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
             <span>Runtime &amp; Commands</span>
           </span>
-          <span id="navCmdCount" class="nav-count">89</span>
+          <span id="navCmdCount" class="nav-count">90</span>
         </button>
 
         <button type="button" class="nav-btn" data-view="minecraft">
@@ -141,6 +145,10 @@
           </span>
         </button>
 
+        <button type="button" class="nav-btn" data-view="security">
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9.5 12.5l2 2 3.5-3.5"/></svg>
+          <span>Security &amp; 2FA</span>
+        </button>
         <button type="button" class="nav-btn" data-view="audit">
           <span class="nav-btn-left">
             <svg width="15" height="15" class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
@@ -241,7 +249,7 @@
         <button type="button" class="view-tab-pill" data-view="runtime">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
           <span>Runtime</span>
-          <span id="tabCmdCount" class="nav-count">89</span>
+          <span id="tabCmdCount" class="nav-count">90</span>
         </button>
         <button type="button" class="view-tab-pill" data-view="minecraft">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
@@ -261,6 +269,7 @@
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/></svg>
           <span>Storage</span>
         </button>
+        <button type="button" class="view-tab-pill" data-view="security">Security</button>
         <button type="button" class="view-tab-pill" data-view="audit">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/></svg>
           <span>Audit</span>
@@ -488,6 +497,48 @@
               </table>
             </div>
           </div>
+
+          <div class="two-col-grid">
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Server Incident Log (Watchdog)</div>
+                <div class="panel-head-actions">
+                  <button type="button" id="btnWatchdogTick" class="btn btn-sm">Probe Now</button>
+                  <button type="button" id="btnRefreshIncidents" class="btn btn-sm">Refresh</button>
+                </div>
+              </div>
+              <div class="panel-body">
+                <div id="watchdogStatusKv" class="kv-list"></div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Detected (WIB)</th>
+                      <th>Kind</th>
+                      <th>Severity</th>
+                      <th>Message</th>
+                      <th>Action</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="incidentsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Weekly Report</div>
+                <div class="panel-head-actions">
+                  <button type="button" id="btnSendWeekly" class="btn btn-primary btn-sm">Send Now</button>
+                </div>
+              </div>
+              <div class="panel-body">
+                <pre id="weeklyReportText" class="mono" style="white-space:pre-wrap; margin:0; font-size:12px; line-height:1.6; color:var(--text-muted);">Memuat raport…</pre>
+              </div>
+            </div>
+          </div>
         </section>
 
         <!-- ═══ VIEW 3: Minecraft & Pterodactyl Wings ═══ -->
@@ -704,6 +755,7 @@
                     <th>SHA-256 (12c)</th>
                     <th>Created (WIB)</th>
                     <th>Download</th>
+                    <th>Restore</th>
                   </tr>
                 </thead>
                 <tbody id="backupsTableBody"></tbody>
@@ -913,6 +965,85 @@
         </section>
 
         <!-- ═══ VIEW 7: Audit & Access ═══ -->
+        <!-- ═══ VIEW: Security & 2FA ═══ -->
+        <section id="view-security" class="view-section hidden">
+          <div class="two-col-grid">
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Two-Factor Authentication (TOTP)</div>
+                <span id="twoFaBadge" class="badge">CHECKING</span>
+              </div>
+              <div class="panel-body panel-body-stack">
+                <div id="twoFaStatusKv" class="kv-list"></div>
+                <div id="twoFaSetupBox" class="hidden section-divider-top">
+                  <label class="field-label">Secret (masukkan manual ke authenticator)</label>
+                  <div id="twoFaSecret" class="meta-pill-box mono" style="margin:6px 0 10px;"></div>
+                  <label class="field-label" for="twoFaCodeInput">Kode 6 digit dari authenticator</label>
+                  <form id="twoFaEnableForm" class="inline-form">
+                    <input id="twoFaCodeInput" type="text" class="input mono" inputmode="numeric" maxlength="6" placeholder="123456" />
+                    <button type="submit" class="btn btn-primary">Aktifkan 2FA</button>
+                  </form>
+                </div>
+                <div class="section-divider-top">
+                  <div class="inline-form">
+                    <button type="button" id="btnStart2fa" class="btn btn-sm">Mulai Setup 2FA</button>
+                    <button type="button" id="btnDisable2fa" class="btn btn-sm">Nonaktifkan 2FA</button>
+                  </div>
+                  <p class="panel-sub" style="margin-top:8px;">Nonaktifkan 2FA juga meminta kode 6 digit yang sedang berlaku.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Active Panel Sessions</div>
+                <div class="panel-head-actions">
+                  <button type="button" id="btnRefreshSecurity" class="btn btn-sm">Refresh</button>
+                  <button type="button" id="btnLogoutAll" class="btn btn-sm">Logout All Devices</button>
+                </div>
+              </div>
+              <div class="panel-body">
+                <div id="securityStatusKv" class="kv-list"></div>
+              </div>
+              <div class="table-wrap">
+                <table class="data-table">
+                  <thead>
+                    <tr>
+                      <th>Last Seen (WIB)</th>
+                      <th>IP</th>
+                      <th>Device / UA</th>
+                      <th>Status</th>
+                      <th></th>
+                    </tr>
+                  </thead>
+                  <tbody id="sessionsTableBody"></tbody>
+                </table>
+              </div>
+            </div>
+          </div>
+
+          <div class="panel-card">
+            <div class="panel-head">
+              <div class="panel-title">VPS Terminal Audit Trail</div>
+              <span class="panel-sub mono">Semua perintah .sh / $ / panel terminal</span>
+            </div>
+            <div class="table-wrap">
+              <table class="data-table">
+                <thead>
+                  <tr>
+                    <th>Time (WIB)</th>
+                    <th>Source</th>
+                    <th>Actor</th>
+                    <th>Command</th>
+                    <th>Exit</th>
+                  </tr>
+                </thead>
+                <tbody id="terminalAuditTableBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </section>
+
         <section id="view-audit" class="view-section hidden">
           <div class="panel-card">
             <div class="panel-head">
@@ -934,6 +1065,11 @@
                   <option value="owner_admin">owner_admin</option>
                   <option value="server_control">server_control</option>
                   <option value="backup">backup</option>
+                  <option value="terminal">terminal (VPS audit)</option>
+                  <option value="ticket">ticket</option>
+                  <option value="mc_watchdog">mc_watchdog</option>
+                  <option value="mc_whitelist">mc_whitelist</option>
+                  <option value="report">report</option>
                 </select>
                 <button type="button" id="btnRefreshAudit" class="btn btn-sm">Refresh</button>
               </div>
@@ -1037,9 +1173,9 @@
 
   <div id="toastStack" class="toast-stack" aria-live="polite"></div>
 
-  <script src="/vendor/xterm.js?v=20261201c"></script>
-  <script src="/vendor/addon-fit.js?v=20261201c"></script>
-  <script src="/charts.js?v=20261201c"></script>
-  <script src="/app.js?v=20261201c"></script>
+  <script src="/vendor/xterm.js?v=20261215a"></script>
+  <script src="/vendor/addon-fit.js?v=20261215a"></script>
+  <script src="/charts.js?v=20261215a"></script>
+  <script src="/app.js?v=20261215a"></script>
 </body>
 </html>

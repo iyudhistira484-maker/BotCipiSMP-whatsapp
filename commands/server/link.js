@@ -5,6 +5,10 @@ const {
   verifyAccountFromWhisperPin,
 } = require('../../lib/bridge');
 const {
+  syncWhitelistForJid,
+  getWhitelistState,
+} = require('../../lib/mc-whitelist');
+const {
   renderBox,
   formatSuccess,
   formatWarning,
@@ -148,11 +152,15 @@ module.exports = {
       const verif = verifyAccountFromWhisperPin(senderJid, pinInput);
       if (!verif.ok) {
         if (verif.reason === 'already_verified') {
+          const wlRetry = await syncWhitelistForJid(senderJid).catch(() => null);
           await ctx.reply(
             formatSuccess('Sudah Terverifikasi', [
               `Akun WhatsApp kamu sudah terhubung dengan ${keep(verif.mcUsername)}.`,
+              wlRetry?.ok
+                ? `Whitelist server: ${keep(wlRetry.status === 'already_added' ? 'sudah aktif' : 'baru ditambahkan otomatis')} ✓`
+                : '',
               `Ketik ${mono(`${p}akun`)} untuk cek status atau ${mono(`${p}tukar`)} untuk menukar hadiah!`,
-            ])
+            ].filter(Boolean))
           );
           return;
         }
@@ -178,11 +186,25 @@ module.exports = {
         return;
       }
 
+      const whitelist = await syncWhitelistForJid(senderJid).catch((err) => ({
+        ok: false,
+        status: 'failed',
+        error: err.message,
+      }));
+      const whitelistLine = whitelist.ok
+        ? whitelist.status === 'already_added'
+          ? `Whitelist server: ${keep(whitelist.mcUsername || verif.mcUsername)} sudah aktif lebih dulu ✓`
+          : `Whitelist server: ${keep(whitelist.mcUsername || verif.mcUsername)} otomatis ditambahkan${
+              whitelist.dryRun ? ' (simulasi DRY-RUN)' : ' ✓'
+            }`
+        : `Whitelist server: belum ditambahkan (${keep(whitelist.error || 'server offline')}) — Owner bisa ${mono(`${p}whitelist sync`)}, atau coba lagi ${mono(`${p}link kirim`)}.`;
+
       await ctx.reply(
         formatSuccess('Akun Berhasil Tertaut!', [
           `Akun ${keep(verif.mcUsername)} (${
             verif.isBedrock ? 'Bedrock / Geyser' : 'Java Edition'
           }) sekarang resmi terhubung dengan WhatsApp kamu!`,
+          whitelistLine,
           `Ketik ${mono(`${p}akun`)} untuk cek profil MC atau ${mono(`${p}tukar`)} untuk menukar Sakura Coin menjadi item in-game.`,
         ])
       );

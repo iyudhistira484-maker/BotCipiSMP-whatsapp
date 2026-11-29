@@ -4,6 +4,7 @@ const {
   listTicketsForUser,
   replySupportTicket,
   closeSupportTicket,
+  rateTicket,
 } = require('../../lib/scheduler');
 const {
   renderBox,
@@ -112,6 +113,65 @@ module.exports = {
             ? 'Balasan Admin telah diteruskan ke WhatsApp pelapor & Thread Discord ✅'
             : 'Pesan tambahanmu telah diteruskan ke Admin & Thread Discord ✅',
         ])
+      );
+      return;
+    }
+
+    // 1b. Nilai tiket yang sudah selesai (.tiket nilai TKT-XXXX 5)
+    if (['nilai', 'rating', 'rate', 'bintang'].includes(sub)) {
+      const afterSub = text.replace(/^(?:nilai|rating|rate|bintang)\s*/i, '').trim();
+      const parts = afterSub.split(/\s+/).filter(Boolean);
+      let tNo = '';
+      let stars = NaN;
+
+      if (parts.length >= 2 && looksLikeTicketRef(parts[0])) {
+        tNo = parts[0];
+        stars = Number(parts[1]);
+      } else if (parts.length === 1 && /^[1-5]$/.test(parts[0])) {
+        const closedList = listTicketsForUser(senderJid, { includeAllForAdmin: senderIsOwner }).filter(
+          (r) => r.status === 'closed' && !r.rating
+        );
+        if (closedList.length === 1) {
+          tNo = closedList[0].ticket_no;
+          stars = Number(parts[0]);
+        }
+      }
+
+      if (!tNo || !Number.isInteger(stars)) {
+        const pending = listTicketsForUser(senderJid, { includeAllForAdmin: senderIsOwner }).filter(
+          (r) => r.status === 'closed' && !r.rating
+        );
+        const hintLines = [
+          `Format: ${mono(`${p}tiket nilai TKT-1234AB 5`)} (bintang 1-5)`,
+        ];
+        if (pending.length > 0) {
+          hintLines.push('', '❖ Tiket Selesai yang Belum Dinilai:');
+          pending.slice(0, 4).forEach((r, idx) => hintLines.push(`  [${idx + 1}] ${mono(r.ticket_no)} — ${keep(r.subject.slice(0, 40))}`));
+        }
+        await ctx.reply(formatError('Format Penilaian Tiket', hintLines));
+        return;
+      }
+
+      const rated = rateTicket({ ticketNoInput: tNo, rating: stars, actorRawJid: senderJid });
+      if (!rated.ok) {
+        const msgMap = {
+          invalid_rating: 'Rating harus berupa angka 1 sampai 5.',
+          not_found: `Tiket ${mono(tNo)} tidak ditemukan atau bukan milikmu.`,
+          forbidden: 'Kamu hanya dapat menilai tiket milikmu sendiri.',
+          not_closed: 'Tiket belum ditutup, jadi belum bisa dinilai.',
+          already_rated: `Tiket ini sudah kamu beri ${rated.rating} bintang. Terima kasih!`,
+        };
+        await ctx.reply(formatError('Gagal Menilai Tiket', [msgMap[rated.reason] || 'Gagal menilai tiket.']));
+        return;
+      }
+
+      await ctx.reply(
+        formatSuccess('Terima Kasih atas Penilaianmu!', [
+          `✦ Tiket   : ${keep(rated.ticketNo)}`,
+          `✦ Rating  : ${'★'.repeat(rated.rating)}${'☆'.repeat(5 - rated.rating)}`,
+          rated.average ? `✦ Rata-rata server: ${rated.average}/5 dari ${rated.ratedTotal} ulasan` : '',
+          '◦ Masukanmu membantu kami menjaga kualitas layanan CipiSMP ♡',
+        ].filter(Boolean))
       );
       return;
     }

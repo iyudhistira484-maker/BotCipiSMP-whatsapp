@@ -239,9 +239,37 @@ Atur di `.env`:
 3. **Hot-Reload Command vs Restart Proses (`.reload` & `.restartbot`)**: Ketik `.reload` untuk memperbarui seluruh file di `commands/` tanpa memutus koneksi WhatsApp, atau `.restartbot` untuk membuat snapshot backup SQLite `pre-restart` lalu me-restart penuh proses Node.js melalui PM2/Panel. *(Catatan: `.restart` tetap khusus me-restart server Minecraft Pterodactyl, sedangkan `.restartbot` me-restart proses bot WhatsApp.)*
 4. **Sandbox `.eval` Terkontrol & Panel `.logs`**: Demi keamanan tingkat produksi, `.eval` **mati secara bawaan** (`ENABLE_OWNER_EVAL=false` di `.env`). Saat diaktifkan Owner untuk debugging, kode dieksekusi di dalam `node:vm` terisolasi berbatas waktu (`3s`), tanpa akses `child_process`/hapus file, database dikunci mode baca (`SELECT`), seluruh kunci API/password otomatis disensor (`[REDACTED]`), dan setiap eksekusi tercatat permanen di `.logs`.
 
+### H. Gelombang 3 — Otomasi Operasional & Keamanan (Watchdog, 2FA, Anti-Scam, SLA Tiket)
+
+| Variabel `.env` | Default | Penjelasan |
+|---|---|---|
+| `MC_WATCHDOG_ENABLED` | `true` | Pemantau server Minecraft tiap 60 detik |
+| `MC_WATCHDOG_INTERVAL_MS` | `60000` | Interval probe (minimum 30 detik) |
+| `MC_WATCHDOG_MEM_PCT` | `90` | Ambang peringatan RAM server (%) |
+| `MC_WATCHDOG_AUTO_RESTART` | `true` | Kirim `restart` otomatis saat server terdeteksi mati |
+| `MC_WATCHDOG_RESTART_COOLDOWN_MS` | `600000` | Jeda minimum antar auto-restart (10 menit) |
+| `ANTISCAM_ENABLED` | `true` | Pemindai tautan penipuan pada Antilink grup |
+| `ANTISCAM_RESOLVE` | `true` | Buka shortlink (bit.ly/tinyurl/s.id/...) lalu periksa hasil akhirnya |
+| `ANTISCAM_BLOCKED_HOSTS` | *(kosong)* | Domain tambahan yang diblokir, pisahkan koma |
+| `TICKET_SLA_HOURS` | `24` | Batas waktu respons sebelum tiket dieskalasi ke Owner |
+| `TICKET_AUTOCLOSE_HOURS` | `72` | Tiket mangkrak (sudah direspons) ditutup otomatis |
+| `TICKET_RATING_ENABLED` | `true` | Minta rating ⭐1–5 setelah tiket ditutup |
+| `WEEKLY_REPORT_ENABLED` | `true` | Kirim raport mingguan otomatis |
+| `WEEKLY_REPORT_CRON` | `0 8 * * 1` | Jadwal raport (Senin 08:00 WIB) |
+| `PANEL_2FA_REQUIRED` | `false` | `true` = panel menolak login bila 2FA belum diaktifkan |
+
+1. **Auto-whitelist setelah `.link`**: begitu PIN 6 digit diverifikasi, bot langsung mengirim `whitelist add` + `whitelist reload` lewat RCON/Pterodactyl. `.unlink` otomatis mencabutnya kembali. Kelola massal dengan `.whitelist status` / `.whitelist sync` / `.whitelist cek <nomor>` (Owner) atau tombol di panel.
+2. **Watchdog server + alert**: server mati / tidak merespons 2 probe berturut-turut / RAM tembus ambang akan dicatat sebagai insiden, di-auto-restart (dengan cooldown), lalu dilaporkan ke WhatsApp Owner. Riwayat insiden tampil di panel (*Runtime → Server Incident Log*).
+3. **Anti-scam link scanner**: selain regex antilink biasa, kini tautan diperiksa keberadaan shortlink, IP literal, punycode, TLD murah, serta kata kunci judi/phishing — shortlink dibuka dulu (maks 5 redirect) agar tujuan akhirnya ikut dinilai.
+4. **2FA TOTP panel**: aktifkan dari *Security & 2FA* (secret base32 + verifikasi 6 digit). Token sesi membawa `jti` + epoch sehingga setiap device tercatat dan bisa dicabut satu-satu atau lewat **Logout All Devices**.
+5. **SLA + rating tiket**: `sla_due_at` diisi saat tiket dibuat, tiket tanpa respons > SLA otomatis dieskalasi (`.tiket` tetap sama), tiket mangkrak ditutup otomatis, dan pelapor menilai lewat `.tiket nilai <no> 5`.
+6. **Audit trail terminal**: setiap perintah `.sh` / `$` / panel terminal (HTTP exec maupun PTY per baris) dicatat di kategori `terminal` (command disensor `redactSecrets`) dan tampil di *Security & 2FA → VPS Terminal Audit Trail* maupun filter Audit Ledger.
+7. **Backup otomatis + restore 1 klik**: snapshot harian 00:05 WIB (retensi 7) sudah aktif; kini ada tombol **Restore** per file di *Storage* — wajib konfirmasi, membuat backup `pre-restore`, mengganti DB secara atomik, lalu memuat ulang bot.
+8. **Raport mingguan**: ringkasan member, ekonomi, quest, tiket + rating, status whitelist/insiden, dan backup dikirim ke Owner tiap Senin 08:00 WIB; bisa dipicu manual dari panel (*Runtime → Weekly Report → Send Now*).
+
 ---
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 7 — 79 Command Utama)
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 7 — 90 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
@@ -263,7 +291,7 @@ Atur di `.env`:
 | **Owner** | `.bc`, `.bcmc`, `.bcdc`, `.bcall`, `.ya`, `.batal` | Broadcast ke WA / Minecraft / Discord / Semua dengan preview, konfirmasi 30 detik & cooldown 60 detik |
 | **Owner** | `.bridge`, `.start`, `.stop`, `.restart`, `.backup`, `.console`, `.backupdb` | Kelola bridge 2 arah + privasi, kontrol power & backup Pterodactyl, console ber-whitelist aman, & backup DB |
 | **Owner** | `.ban`, `.unban`, `.banlist`, `.self`, `.public`, `.maintenance` | Blokir/pulihkan user, daftar ban, kontrol Mode Self/Public, & Mode Maintenance berpesan kustom |
-| **Owner** | `.addprem`, `.delprem`, `.listprem`, `.restartbot` (`.reload`), `.eval`, `.logs` | Kelola Sakura VIP berdurasi, hot-reload command / restart proses bot, sandbox `.eval` aman, & panel diagnostik 24/7 |
+| **Owner** | `.addprem`, `.delprem`, `.listprem`, `.restartbot` (`.reload`), `.eval`, `.logs`, `.whitelist` (`status`/`sync`/`cek`/`hapus`) | Kelola Sakura VIP berdurasi, hot-reload command / restart proses bot, sandbox `.eval` aman, & panel diagnostik 24/7 |
 
 ---
 
@@ -274,7 +302,7 @@ Atur di `.env`:
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **7 Modul Operasional**: `Console & Graphs`, `Runtime & Commands` (79 command + pairing code), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets`, `Backups & Storage` (snapshot `.db` + WAL checkpoint), serta `Audit & Access` (`HMAC-SHA256` session + rate-limiter).
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (90 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets`, `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal), serta `Audit & Access` (`HMAC-SHA256` session + rate-limiter).
 
 ### Cara Menjalankan Cipi Panel
 ```bash
