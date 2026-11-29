@@ -432,6 +432,23 @@ Atur di `.env`:
 4. **Turnamen**: tuan rumah otomatis ikut dan membayar biaya masuk. Peserta mengambil kata rahasia masing-masing lewat `turnamen main`, lalu bersaing menyelesaikannya paling cepat. Saat waktu habis (atau `turnamen selesai` / `turnamen batal`), pot dibagikan otomatis: 60/30/10 untuk 3 peserta atau lebih, 70/30 bila hanya 2. Bila peserta kurang dari 2, seluruh biaya dikembalikan.
 5. **Anti-kecurangan**: kata turnamen tidak pernah dikirim ke chat, hanya warna per huruf; jawaban duel hanya diterima dari dua pemain yang bertanding; `.turnamen` dan `.tebakkata` tidak bisa berjalan bersamaan di satu chat.
 
+### O. Watchdog Aman — Tanpa Spam `/list` & Restart Konservatif
+
+| Variabel `.env` | Default | Penjelasan |
+|---|---|---|
+| `MC_WATCHDOG_OFFLINE_STRIKES` | `3` | Jumlah cek beruntun state eksplisit `stopped`/`offline` sebelum restart |
+| `MC_WATCHDOG_MAX_RESTARTS_PER_HOUR` | `3` | Batas auto-restart per jam (anti restart-loop) |
+| `MC_WATCHDOG_PLAYER_LIST` | `auto` | `auto` = `/list` hanya lewat RCON, `on` = boleh console, `off` = tidak pernah |
+| `MC_WATCHDOG_LIST_INTERVAL_MS` | `300000` | Jeda minimum antar `/list` (5 menit) |
+| `MC_WATCHDOG_RESTART_COOLDOWN_MS` | `600000` | Jeda minimum antar auto-restart |
+| `MC_WATCHDOG_AUTO_RESTART` | `true` | Matikan bila ingin watchdog hanya memantau & melapor |
+
+1. **Tidak ada lagi "CONSOLE issued server command: /list"**: jumlah pemain hanya dibaca lewat **RCON**, maksimal sekali per 5 menit. Bila RCON belum diatur, watchdog tidak mengirim `/list` sama sekali (mode `auto`) — log console server tetap bersih. Parser juga memahami output plugin kustom seperti `ᴏɴʟɪɴᴇ • ᴀᴅᴀ 0/20`.
+2. **Restart hanya saat pasti mati**: auto-restart dipicu hanya bila Pterodactyl melaporkan state eksplisit `stopped`/`offline` selama **3 cek beruntun**, lalu **dikonfirmasi ulang** tepat sebelum restart. State `starting`/`stopping`/`unknown` tidak memicu restart.
+3. **API Pterodactyl error ≠ server mati**: kegagalan `/resources` hanya mencatat insiden `api_unreachable` (tanpa restart), sehingga gangguan jaringan singkat tidak lagi mematikan server.
+4. **Anti restart-loop**: selain cooldown 10 menit, maksimal 3 auto-restart per jam. Setelah batas tercapai, insiden tetap dicatat dengan aksi "ditunda: batas per jam".
+5. **Cara memastikan penyebab server mati**: buka panel **Minecraft → Insiden Server** (atau `/api/minecraft/incidents`). Jika ada `server_down` + `auto_restart`, penyebabnya watchdog; jika kolom aksi kosong dan console Pterodactyl tidak menampilkan "Stopping server", server kemungkinan dihentikan host (OOM/memory limit) — cek grafik RAM di panel dan pertimbangkan menaikkan limit memori.
+
 ## 11. Daftar Command Lengkap (Fase 1 s/d Fase 11 — 112 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |

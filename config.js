@@ -343,7 +343,16 @@ const config = {
     autoRestart: parseBool(process.env.MC_WATCHDOG_AUTO_RESTART, true),
     restartCooldownMs: Number(process.env.MC_WATCHDOG_RESTART_COOLDOWN_MS || 10 * 60 * 1000),
     notifyOwner: parseBool(process.env.MC_WATCHDOG_NOTIFY, true),
-    offlineStrikes: Math.max(1, Number(process.env.MC_WATCHDOG_OFFLINE_STRIKES || 2)),
+    // Butuh 3 strike beruntun (state eksplisit stopped/offline) sebelum restart.
+    offlineStrikes: Math.max(1, Number(process.env.MC_WATCHDOG_OFFLINE_STRIKES || 3)),
+    // Batas auto-restart per jam agar tidak terjadi restart-loop.
+    maxRestartsPerHour: Math.max(1, Number(process.env.MC_WATCHDOG_MAX_RESTARTS_PER_HOUR || 3)),
+    // auto = hanya baca /list lewat RCON (tanpa fallback console);
+    // on = paksa (boleh lewat console), off = jangan pernah query /list.
+    playerList: ['auto', 'on', 'off'].includes(String(process.env.MC_WATCHDOG_PLAYER_LIST || '').toLowerCase())
+      ? String(process.env.MC_WATCHDOG_PLAYER_LIST).toLowerCase()
+      : 'auto',
+    listIntervalMs: Math.max(60000, Number(process.env.MC_WATCHDOG_LIST_INTERVAL_MS || 5 * 60 * 1000)),
   },
 
   // Pemindai tautan penipuan (shortlink, domain judi/phishing, IP literal, punycode)

@@ -2331,25 +2331,99 @@ async function run() {
   const safeScan = await linkScanner.scanMessageLinks('nonton https://youtu.be/abc', {});
   assert(!safeScan.blocked, 'Tautan aman tidak boleh diblokir pemindai');
 
-  // c) Watchdog server: 2 strike -> insiden + auto-restart, lalu pulih
-  const downDeps = {
-    isPteroConfigured: () => true,
-    getServerResources: async () => ({ current_state: 'offline', resources: { memory_bytes: 0, memory_limit_bytes: 2048, cpu_absolute: 0 } }),
-    executeMinecraftCommand: async () => ({ ok: false, error: 'ECONNREFUSED' }),
-    sendPowerSignal: async (sig) => ({ ok: true, dryRun: true, signal: sig }),
-  };
-  await watchdog.runWatchdogTick({ deps: downDeps, notify: false });
-  const wdDown = await watchdog.runWatchdogTick({ deps: downDeps, notify: false });
-  assert(wdDown.events.some((ev) => ev.kind === 'server_down'), 'Insiden server_down wajib tercatat setelah 2 strike');
-  assert(wdDown.events.some((ev) => ev.kind === 'auto_restart'), 'Auto-restart wajib dikirim saat server mati');
-  const wdUp = await watchdog.runWatchdogTick({
-    deps: {
-      ...downDeps,
-      getServerResources: async () => ({ current_state: 'running', resources: { memory_bytes: 100, memory_limit_bytes: 2048, cpu_absolute: 4 } }),
-      executeMinecraftCommand: async () => ({ ok: true, response: 'There are 3 of a max of 20 players online: Cello' }),
-    },
-    notify: false,
+  // c) Watchdog server: /list hanya via RCON, restart hanya pada state eksplisit
+  watchdog.resetWatchdogState();
+  assert.deepStrictEqual(
+    watchdog.parsePlayerList('❄ ᴏɴʟɪɴᴇ • ᴀᴅᴀ 0/20 ᴘᴇᴍᴀɪɴ ᴏɴʟɪɴᴇ ♡'),
+    { online: 0, max: 20 },
+    'Parser wajib memahami /list kustom plugin'
+  );
+  assert.deepStrictEqual(watchdog.parsePlayerList('There are 3 of a max of 20 players online'), { online: 3, max: 20 });
+
+  const runningResources = () => ({
+    current_state: 'running',
+    resources: { memory_bytes: 120, memory_limit_bytes: 2048, cpu_absolute: 4 },
   });
+  const listCalls = [];
+  const powerSignals = [];
+  const runningDeps = {
+    isPteroConfigured: () => true,
+    isRconConfigured: () => false,
+    getServerResources: async () => runningResources(),
+    executeMinecraftCommand: async (cmd, opts) => {
+      listCalls.push({ cmd, opts });
+      return { ok: true, response: '0/20' };
+    },
+    sendPowerSignal: async (signal) => {
+      powerSignals.push(signal);
+      return { ok: true, dryRun: true, signal };
+    },
+  };
+
+  await watchdog.runWatchdogTick({ deps: runningDeps, notify: false });
+  assert.strictEqual(listCalls.length, 0, 'Tanpa RCON, watchdog tidak boleh mengirim /list lewat console');
+  assert.strictEqual(watchdog.getWatchdogStatus().lastSample.players, null);
+
+  const rconDeps = { ...runningDeps, isRconConfigured: () => true };
+  await watchdog.runWatchdogTick({ deps: rconDeps, notify: false });
+  assert.strictEqual(listCalls.length, 1, 'Dengan RCON, /list dikirim sekali');
+  assert.strictEqual(listCalls[0].opts.rconOnly, true, 'Mode auto tidak boleh fallback ke console');
+  assert.deepStrictEqual(watchdog.getWatchdogStatus().lastSample.players, { online: 0, max: 20 });
+  await watchdog.runWatchdogTick({ deps: rconDeps, notify: false });
+  assert.strictEqual(listCalls.length, 1, '/list wajib di-cache sesuai MC_WATCHDOG_LIST_INTERVAL_MS');
+
+  // API Pterodactyl gagal: status tidak pasti -> hanya insiden, tanpa restart
+  watchdog.resetWatchdogState();
+  let apiTick = null;
+  const apiDownDeps = {
+    ...runningDeps,
+    getServerResources: async () => {
+      throw new Error('ETIMEDOUT');
+    },
+  };
+  for (let i = 0; i < 3; i += 1) apiTick = await watchdog.runWatchdogTick({ deps: apiDownDeps, notify: false });
+  assert(apiTick.events.some((ev) => ev.kind === 'api_unreachable'), 'API macet wajib tercatat sebagai insiden');
+  assert(!apiTick.events.some((ev) => ev.kind === 'auto_restart'), 'API macet tidak boleh memicu restart');
+  assert.strictEqual(powerSignals.length, 0);
+
+  // State eksplisit stopped x3 -> konfirmasi ulang -> restart
+  watchdog.resetWatchdogState();
+  powerSignals.length = 0;
+  const stoppedDeps = {
+    ...runningDeps,
+    getServerResources: async () => ({
+      current_state: 'stopped',
+      resources: { memory_bytes: 0, memory_limit_bytes: 2048, cpu_absolute: 0 },
+    }),
+  };
+  let wdDown = null;
+  for (let i = 0; i < 3; i += 1) wdDown = await watchdog.runWatchdogTick({ deps: stoppedDeps, notify: false });
+  assert(wdDown.events.some((ev) => ev.kind === 'server_down'), 'Insiden server_down wajib tercatat setelah 3 strike');
+  assert(wdDown.events.some((ev) => ev.kind === 'auto_restart'), 'Auto-restart wajib dikirim saat state stopped');
+  assert.deepStrictEqual(powerSignals, ['restart']);
+
+  // Konfirmasi ulang menunjukkan running -> restart dibatalkan
+  watchdog.resetWatchdogState();
+  powerSignals.length = 0;
+  const flipStates = ['stopped', 'stopped', 'stopped', 'running'];
+  let flipIndex = 0;
+  const flipDeps = {
+    ...runningDeps,
+    getServerResources: async () => {
+      const current = flipStates[Math.min(flipIndex, flipStates.length - 1)];
+      flipIndex += 1;
+      return {
+        current_state: current,
+        resources: { memory_bytes: current === 'running' ? 100 : 0, memory_limit_bytes: 2048, cpu_absolute: 0 },
+      };
+    },
+  };
+  let wdFlip = null;
+  for (let i = 0; i < 3; i += 1) wdFlip = await watchdog.runWatchdogTick({ deps: flipDeps, notify: false });
+  assert(wdFlip.events.some((ev) => ev.kind === 'restart_skipped_unconfirmed'), 'Restart wajib dibatalkan bila konfirmasi ulang tidak down');
+  assert.strictEqual(powerSignals.length, 0);
+
+  const wdUp = await watchdog.runWatchdogTick({ deps: runningDeps, notify: false });
   assert(wdUp.events.some((ev) => ev.kind === 'server_recovered'), 'Insiden wajib ditutup otomatis saat server pulih');
   assert(watchdog.listIncidents(5).length >= 1, 'Riwayat insiden wajib bisa dibaca panel');
 
