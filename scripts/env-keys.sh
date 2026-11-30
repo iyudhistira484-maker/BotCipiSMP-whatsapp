@@ -291,58 +291,11 @@ if [ "$CMD" = "show" ]; then
 fi
 
 # ── rcon: kredensial + diagnosa ───────────────────────────────────────
-tcp_open() {
-  timeout 3 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null
-}
-
 if [ "$CMD" = "rcon" ]; then
   bold "RCON Minecraft (jalur cadangan saat Pterodactyl API gagal)"
 
   if [ "$DISCOVER" = 1 ]; then
-    command -v docker >/dev/null 2>&1 \
-      || die "Docker tidak ada di VPS ini. Kalau server MC ada di node Pterodactyl lain, isi --host dengan IP node dan --port sesuai alokasi RCON di panel."
-    CANDIDATES="$(docker ps --format '{{.ID}}|{{.Names}}|{{.Image}}' 2>/dev/null \
-      | grep -Ei 'minecraft|paper|purpur|spigot|bukkit|fabric|forge|quilt|geyser|velocity' || true)"
-    if [ -z "$CANDIDATES" ]; then
-      warn "Tidak menemukan container Minecraft di VPS ini."
-      dim "Cek: docker ps -a | grep -i minecraft"
-      dim "Kalau server MC di node lain: bash scripts/env-keys.sh rcon --host <IP node> --port <port RCON> --password <pass> --test"
-      exit 0
-    fi
-    while IFS='|' read -r CID CNAME CIMAGE; do
-      [ -n "$CID" ] || continue
-      info "Container : ${CNAME} (${CIMAGE})"
-      CIP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$CID" 2>/dev/null | awk '{print $1}')"
-      CPORT="$(docker exec "$CID" sh -c 'grep -E "^rcon.port=" /home/container/server.properties 2>/dev/null || grep -E "^rcon.port=" server.properties 2>/dev/null' 2>/dev/null | cut -d= -f2 | tr -d ' \r')"
-      CPORT="${CPORT:-25575}"
-      CPASS="$(docker exec "$CID" sh -c 'grep -E "^rcon.password=" /home/container/server.properties 2>/dev/null || grep -E "^rcon.password=" server.properties 2>/dev/null' 2>/dev/null | cut -d= -f2- | tr -d '\r')"
-      CENABLE="$(docker exec "$CID" sh -c 'grep -E "^enable-rcon=" /home/container/server.properties 2>/dev/null || grep -E "^enable-rcon=" server.properties 2>/dev/null' 2>/dev/null | cut -d= -f2 | tr -d ' \r')"
-      MAPPED="$(docker port "$CID" 2>/dev/null | grep -E "/tcp" | grep -E ":${CPORT}$|:25575$" || true)"
-      dim "IP container : ${CIP:-tidak diketahui}"
-      dim "enable-rcon  : ${CENABLE:-tidak terbaca}"
-      dim "rcon.port    : ${CPORT}"
-      dim "rcon.password: $(mask "$CPASS")"
-      if [ -n "$MAPPED" ]; then
-        dim "Port host    : ${MAPPED}"
-      else
-        dim "Port host    : belum dialokasikan (normal di Pterodactyl)"
-      fi
-      if [ -n "$CIP" ] && tcp_open "$CIP" "$CPORT"; then
-        ok "RCON MERESPONS di ${CIP}:${CPORT}"
-      elif [ -n "$CIP" ]; then
-        warn "RCON tidak merespons di ${CIP}:${CPORT} (enable-rcon=false?)"
-      fi
-      if [ -n "$CPASS" ]; then
-        echo
-        info "Saran (salin, ganti password bila perlu):"
-        dim "bash scripts/env-keys.sh rcon --host ${CIP:-127.0.0.1} --port ${CPORT} --password '<password>' --test"
-      else
-        echo
-        warn "rcon.password kosong di server.properties — isi dulu lalu restart server MC."
-      fi
-      echo
-    done <<< "$CANDIDATES"
-    dim "Catatan: IP container bisa berubah setelah restart. Untuk permanen, alokasikan port di panel Pterodactyl."
+    node "$ROOT_DIR/scripts/find-mc-rcon.js" || true
     exit 0
   fi
 
