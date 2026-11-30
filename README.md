@@ -334,6 +334,19 @@ bash scripts/env-keys.sh mc --java cipismp.my.id --bedrock bedrock.cipismp.my.id
 
 Tanpa flag = mode interaktif (nilai sekarang jadi default, Enter untuk mempertahankan). Kalau flag dikirim, pertanyaan dilewati. Alamat yang ditempel lengkap dengan `https://` atau `/` di belakang otomatis dibersihkan, dan port yang tidak valid (mis. `MC_PORT=-`) otomatis dikembalikan ke default `25565` / `19132` dengan peringatan — bukan menggagalkan perintah.
 
+Ganti & uji RCON (jalur cadangan saat Pterodactyl API tidak bisa dipakai):
+
+```bash
+bash scripts/env-keys.sh rcon --discover                     # cari container MC di Docker + tampilkan IP/port/password
+bash scripts/env-keys.sh rcon --host 172.18.0.5 --port 25575 --password 'rahasia' --test
+```
+
+- `.bcall`, `.ya`, dan `.console` memakai **Pterodactyl API dulu**, RCON hanya cadangan — jadi kalau Pterodactyl `Unauthenticated`, RCON harus benar agar pesan tetap sampai.
+- Urutan cek: `enable-rcon=true` → `rcon.port` → `rcon.password` di `server.properties`, lalu server **direstart**.
+- Di Pterodactyl, port RCON tidak otomatis diekspos ke host: pakai **IP container** (`--discover` menampilkan), atau alokasikan port tambahan di panel lalu sesuaikan `rcon.port`.
+- `--test` melakukan login RCON sungguhan + command `list`; kalau gagal, pesannya menyebut penyebabnya (port tertutup, password salah, atau password kosong).
+- Nilai yang mengandung `#`, spasi, atau tanda kutip ditulis otomatis dalam tanda kutip agar tidak terpotong `dotenv`.
+
 Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` / `mc --dry-run` (lihat yang akan ditulis), `ptero --test` tanpa `--key` (menguji key yang sudah tersimpan).
 
 ### C. Webhook & Bot Discord 2 Arah (`.bcdc`, `.bcall`, Bridge)
@@ -348,7 +361,7 @@ Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` / `mc --dry-run` (
    - `PTERO_CLIENT_API_KEY=ptlc_xxxxxxxxxxxxxxxx`
    - `PTERO_SERVER_ID=abcd1234` (8 karakter ID pendek server dari URL panel `/server/abcd1234`)
 3. Bot otomatis tersambung ke **WebSocket Pterodactyl Wings** (lengkap dengan pembaruan token otomatis & *auto-reconnect*) untuk membaca chat in-game real-time, notifikasi pemain Join/Leave, perubahan status server Online/Offline, dan verifikasi kode `.link`.
-4. **Fallback RCON Otomatis**: Isi `RCON_HOST`, `RCON_PORT`, dan `RCON_PASSWORD` di `.env` agar bila Pterodactyl API sedang gangguan, eksekusi command/pengumuman otomatis berpindah ke protokol TCP Source RCON.
+4. **Fallback RCON Otomatis**: Isi `RCON_HOST`, `RCON_PORT`, dan `RCON_PASSWORD` di `.env` agar bila Pterodactyl API sedang gangguan, eksekusi command/pengumuman otomatis berpindah ke protokol TCP Source RCON. Cara tercepat: `bash scripts/env-keys.sh rcon --discover` lalu `bash scripts/env-keys.sh rcon --host <ip> --port <port> --password '<pass>' --test`.
 5. **GeyserMC (Bedrock)**: Atur awalan nama pemain Bedrock di `MC_BEDROCK_PREFIX=.` (default titik `.`). Sistem `.link` mendukung penuh pemain Java (`NamaJava`) maupun Bedrock (`.NamaBedrock` atau Gamertag berspasi `.Nama Bedrock`) melalui verifikasi chat in-game `CP-XXXXXX` ataupun PIN bisikan `/tell` (`.link verif <PIN>`).
 6. **Privasi Bridge**: Aktifkan grup WA sebagai jembatan lewat `.bridge on` di dalam grup (atau isi `WA_BRIDGE_GROUP_JIDS` di `.env`). Saat diaktifkan, bot otomatis menampilkan **Pemberitahuan Privasi** kepada anggota grup dan **tidak pernah menyimpan isi percakapan bridge ke dalam database**.
 7. **Alamat Java & Bedrock Terpisah**: `MC_HOST=cipismp.my.id` untuk Java Edition dan `MC_BEDROCK_HOST=bedrock.cipismp.my.id` untuk Bedrock/Geyser (port: `MC_PORT`, `MC_BEDROCK_PORT`). Keduanya tampil di `.server` / `.ip`, kartu status, notifikasi server online, dan `.owner`. Ubah cepat lewat `bash scripts/env-keys.sh mc`.
