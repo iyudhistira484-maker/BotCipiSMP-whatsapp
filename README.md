@@ -325,7 +325,16 @@ bash scripts/env-keys.sh ptero --key ptlc_xxxxxxxx --server 3f1c9a7b --test
 - `--test` memanggil `getServerResources()`: menampilkan status server, CPU, dan RAM; kalau gagal, pesan errornya menjelaskan penyebab (401/403 = key salah jenis, 404 = Server ID salah, DNS = URL/ jaringan).
 - Setelah tersimpan, PM2 `cipismp-wa-bot` direstart `--update-env` (lewati dengan `--no-restart`).
 
-Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` (lihat yang akan ditulis), `ptero --test` tanpa `--key` (menguji key yang sudah tersimpan).
+Ganti alamat server Minecraft (Java & Bedrock boleh beda domain):
+
+```bash
+bash scripts/env-keys.sh mc --java cipismp.my.id --bedrock bedrock.cipismp.my.id
+# hasil: MC_HOST=cipismp.my.id  MC_BEDROCK_HOST=bedrock.cipismp.my.id
+```
+
+Tanpa flag = mode interaktif (nilai sekarang jadi default, Enter untuk mempertahankan). Alamat yang ditempel lengkap dengan `https://` atau `/` di belakang otomatis dibersihkan.
+
+Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` / `mc --dry-run` (lihat yang akan ditulis), `ptero --test` tanpa `--key` (menguji key yang sudah tersimpan).
 
 ### C. Webhook & Bot Discord 2 Arah (`.bcdc`, `.bcall`, Bridge)
 1. Buka **Server Settings > Integrations > Webhooks > New Webhook** di server Discord kamu.
@@ -342,7 +351,8 @@ Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` (lihat yang akan d
 4. **Fallback RCON Otomatis**: Isi `RCON_HOST`, `RCON_PORT`, dan `RCON_PASSWORD` di `.env` agar bila Pterodactyl API sedang gangguan, eksekusi command/pengumuman otomatis berpindah ke protokol TCP Source RCON.
 5. **GeyserMC (Bedrock)**: Atur awalan nama pemain Bedrock di `MC_BEDROCK_PREFIX=.` (default titik `.`). Sistem `.link` mendukung penuh pemain Java (`NamaJava`) maupun Bedrock (`.NamaBedrock` atau Gamertag berspasi `.Nama Bedrock`) melalui verifikasi chat in-game `CP-XXXXXX` ataupun PIN bisikan `/tell` (`.link verif <PIN>`).
 6. **Privasi Bridge**: Aktifkan grup WA sebagai jembatan lewat `.bridge on` di dalam grup (atau isi `WA_BRIDGE_GROUP_JIDS` di `.env`). Saat diaktifkan, bot otomatis menampilkan **Pemberitahuan Privasi** kepada anggota grup dan **tidak pernah menyimpan isi percakapan bridge ke dalam database**.
-7. **Mode Uji Aman (`DRY_RUN=true`)**: Aktifkan `DRY_RUN=true` di `.env` saat ingin mengetes alur broadcast, bridge, `.tukar`, dan kontrol server (`.start`/`.stop`/`.restart`/`.backup`/`.console`) tanpa mengeksekusi aksi nyata ke produksi.
+7. **Alamat Java & Bedrock Terpisah**: `MC_HOST=cipismp.my.id` untuk Java Edition dan `MC_BEDROCK_HOST=bedrock.cipismp.my.id` untuk Bedrock/Geyser (port: `MC_PORT`, `MC_BEDROCK_PORT`). Keduanya tampil di `.server` / `.ip`, kartu status, notifikasi server online, dan `.owner`. Ubah cepat lewat `bash scripts/env-keys.sh mc`.
+8. **Mode Uji Aman (`DRY_RUN=true`)**: Aktifkan `DRY_RUN=true` di `.env` saat ingin mengetes alur broadcast, bridge, `.tukar`, dan kontrol server (`.start`/`.stop`/`.restart`/`.backup`/`.console`) tanpa mengeksekusi aksi nyata ke produksi.
 
 ### E. Sistem Tiket 2 Arah Discord, Giveaway, Event Cron WIB & Quest Harian (Fase 5)
 1. **Tiket Tersinkron Discord (`.lapor` & `.tiket`)**: Isi `DISCORD_TICKET_CHANNEL_ID` (dan opsional `DISCORD_ADMIN_ROLE_ID`) di `.env`. Setiap laporan `.lapor` otomatis membuat Embed & Thread diskusi khusus di Discord. Admin Discord cukup membalas langsung di dalam Thread tersebut (atau mengetik `!balas TKT-XXXX <pesan>` / `!tutup TKT-XXXX <solusi>`), dan balasan akan langsung terkirim ke WhatsApp pelapor!

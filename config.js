@@ -193,8 +193,10 @@ const config = {
 
   // Minecraft & Geyser (Pemain Bedrock)
   minecraft: {
-    host: process.env.MC_HOST || 'play.cipismp.my.id',
+    host: process.env.MC_HOST || 'cipismp.my.id',
     port: Number(process.env.MC_PORT || 25565),
+    // Alamat Bedrock/Geyser bisa beda domain dari Java (SRV record terpisah)
+    bedrockHost: process.env.MC_BEDROCK_HOST || 'bedrock.cipismp.my.id',
     bedrockPort: Number(process.env.MC_BEDROCK_PORT || 19132),
     bedrockPrefix: process.env.MC_BEDROCK_PREFIX || '.',
     // Mode pengiriman pesan ke server Minecraft: 'say' (paling stabil di semua versi/26.3) atau 'tellraw'
