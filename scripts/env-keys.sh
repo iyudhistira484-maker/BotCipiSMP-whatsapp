@@ -41,6 +41,7 @@ RCON_HOST_ARG=""
 RCON_PORT_ARG=""
 RCON_PASS=""
 DISCOVER=0
+FROM_PANEL=0
 DO_TEST=0
 DO_RESTART=1
 DRY_RUN=0
@@ -81,7 +82,9 @@ Opsi perintah rcon:
   --port <PORT>         Port RCON (default 25575) — alias: --rcon-port
   --password <PASS>     rcon.password dari server.properties
   --test                Uji koneksi + autentikasi + command "list"
-  --discover            Cari container Minecraft di Docker & tampilkan IP/port RCON
+  --discover            Cari server MC di VPS ini (volume Wings/Docker) + IP/port RCON
+  --from-panel          Baca server.properties & IP node lewat Pterodactyl API
+                        (butuh Client API Key yang valid)
 
 Opsi perintah ptero:
   --key <API_KEY>       Client API key dari panel (diawali ptlc_)
@@ -121,6 +124,7 @@ while [ $# -gt 0 ]; do
     --host) RCON_HOST_ARG="${2:-}"; shift 2 ;;
     --password) RCON_PASS="${2:-}"; shift 2 ;;
     --discover) DISCOVER=1; shift ;;
+    --from-panel) FROM_PANEL=1; shift ;;
     --test) DO_TEST=1; shift ;;
     --no-restart) DO_RESTART=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -296,6 +300,11 @@ if [ "$CMD" = "rcon" ]; then
 
   if [ "$DISCOVER" = 1 ]; then
     node "$ROOT_DIR/scripts/find-mc-rcon.js" || true
+    exit 0
+  fi
+
+  if [ "$FROM_PANEL" = 1 ]; then
+    node "$ROOT_DIR/scripts/ptero-discover.js" || true
     exit 0
   fi
 
