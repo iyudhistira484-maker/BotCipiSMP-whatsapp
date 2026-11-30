@@ -661,9 +661,12 @@ const ptero = require('./lib/ptero');
       console.error('    Cek PTERO_SERVER_ID, atau minta owner menambahkan akunmu sebagai subuser server.');
     }
   } else if (/unauthenticated|\b401\b|invalid token/i.test(msg)) {
-    console.error('    Key tidak dikenali panel ini (401). Biasanya karena key sudah dihapus, panel');
-    console.error('    di-reinstall, atau key dibuat di panel lain. Buat key baru DI PANEL INI lalu pasang ulang.');
-    console.error('    Pastikan juga CLIENT API Key (ptlc_), bukan Application key (ptla_).');
+    console.error('    Key tidak dikenali panel ini (401). Biasanya karena key sudah dihapus, kedaluwarsa,');
+    console.error('    panel di-reinstall, atau key dibuat di PANEL LAIN.');
+    console.error('    Pastikan domain panel yang kamu buka di browser SAMA dengan:');
+    console.error(`      ${require('./config').pterodactyl.panelUrl}`);
+    console.error('    Lalu buat key baru DI PANEL ITU: foto profil → Account → API Credentials → Create API Key');
+    console.error('    (Expires: Never/tanpa batas, Allowed IPs: kosong). Pastikan CLIENT API Key (ptlc_), bukan ptla_.');
   } else if (/ENOTFOUND|EAI_AGAIN|fetch failed|ECONNREFUSED/i.test(msg)) {
     console.error('    Panel tidak bisa dihubungi. Cek PTERO_PANEL_URL dan koneksi VPS.');
   } else if (/404/i.test(msg)) {
