@@ -332,7 +332,7 @@ bash scripts/env-keys.sh mc --java cipismp.my.id --bedrock bedrock.cipismp.my.id
 # hasil: MC_HOST=cipismp.my.id  MC_BEDROCK_HOST=bedrock.cipismp.my.id
 ```
 
-Tanpa flag = mode interaktif (nilai sekarang jadi default, Enter untuk mempertahankan). Alamat yang ditempel lengkap dengan `https://` atau `/` di belakang otomatis dibersihkan.
+Tanpa flag = mode interaktif (nilai sekarang jadi default, Enter untuk mempertahankan). Kalau flag dikirim, pertanyaan dilewati. Alamat yang ditempel lengkap dengan `https://` atau `/` di belakang otomatis dibersihkan, dan port yang tidak valid (mis. `MC_PORT=-`) otomatis dikembalikan ke default `25565` / `19132` dengan peringatan — bukan menggagalkan perintah.
 
 Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` / `mc --dry-run` (lihat yang akan ditulis), `ptero --test` tanpa `--key` (menguji key yang sudah tersimpan).
 
