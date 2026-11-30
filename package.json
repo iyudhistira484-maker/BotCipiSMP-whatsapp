@@ -23,7 +23,8 @@
     "test:panel": "node scripts/panel-test.js",
     "test": "node scripts/smoke-test.js && node scripts/e2e-full-test.js && node scripts/panel-test.js",
     "panel:enable": "bash scripts/enable-panel.sh",
-    "panel:domain": "bash scripts/enable-domain.sh"
+    "panel:domain": "bash scripts/enable-domain.sh",
+    "panel:diagnose": "bash scripts/diagnose-domain.sh"
   },
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "1.1.0",
