@@ -1,7 +1,33 @@
 const path = require('path');
 const dotenv = require('dotenv');
 
-dotenv.config({ path: path.resolve(__dirname, '.env') });
+const ENV_PATH = path.resolve(__dirname, '.env');
+dotenv.config({ path: ENV_PATH });
+
+// Kredensial server wajib mengikuti .env, bukan variabel lingkungan warisan (PM2 / PTY
+// Cipi Panel yang masih menyimpan nilai lama). Kunci lain tetap mendahulukan process.env
+// agar test harness & deployment berbasis environment tidak terganggu.
+const ENV_FORCED_KEYS = [
+  'PTERO_PANEL_URL',
+  'PTERO_CLIENT_API_KEY',
+  'PTERO_SERVER_ID',
+  'RCON_HOST',
+  'RCON_PORT',
+  'RCON_PASSWORD',
+  'MC_HOST',
+  'MC_PORT',
+  'MC_BEDROCK_HOST',
+  'MC_BEDROCK_PORT',
+];
+try {
+  const fs = require('fs');
+  const parsed = dotenv.parse(fs.readFileSync(ENV_PATH));
+  for (const key of ENV_FORCED_KEYS) {
+    if (parsed[key] !== undefined) process.env[key] = parsed[key];
+  }
+} catch {
+  // .env belum ada — biarkan environment apa adanya
+}
 
 // Pastikan seluruh proses berjalan pada zona waktu WIB (Asia/Jakarta)
 process.env.TZ = process.env.TZ || 'Asia/Jakarta';

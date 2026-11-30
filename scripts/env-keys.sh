@@ -139,15 +139,6 @@ done
 command -v node >/dev/null 2>&1 || die "Node.js tidak ditemukan."
 [ -f "$ENV_FILE" ] || die ".env tidak ditemukan di $ROOT_DIR (jalankan: bash install.sh)"
 
-# Peringatan kunci ganda: dotenv memakai nilai TERAKHIR, mudah bikin bingung
-if [ "$CMD" != "clean" ]; then
-  DUP_KEYS="$(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE" 2>/dev/null | tr -d '=' | sort | uniq -d | paste -sd, - || true)"
-  if [ -n "${DUP_KEYS:-}" ]; then
-    warn "Kunci ganda di .env: ${DUP_KEYS}"
-    dim "Bot memakai nilai TERAKHIR. Rapikan otomatis: bash scripts/env-keys.sh clean"
-  fi
-fi
-
 
 SUDO=""
 [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
@@ -167,6 +158,7 @@ mask() {
     else process.stdout.write(v.slice(0, 4) + "•••" + v.slice(-2) + " (" + v.length + " karakter)");
   ' "$1"
 }
+
 
 env_get() {
   node -e '
@@ -250,6 +242,30 @@ fs.writeFileSync(file, content, { mode: 0o600 });
 NODE
   chmod 600 "$ENV_FILE" 2>/dev/null || true
 }
+
+# Peringatan kunci ganda: dotenv memakai nilai TERAKHIR, mudah bikin bingung
+if [ "$CMD" != "clean" ]; then
+  DUP_KEYS="$(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE" 2>/dev/null | tr -d '=' | sort | uniq -d | paste -sd, - || true)"
+  if [ -n "${DUP_KEYS:-}" ]; then
+    warn "Kunci ganda di .env: ${DUP_KEYS}"
+    dim "Bot memakai nilai TERAKHIR. Rapikan otomatis: bash scripts/env-keys.sh clean"
+  fi
+fi
+
+# Variabel lingkungan warisan (PM2 / PTY Cipi Panel) bisa menimpa .env pada versi lama.
+# Sejak config.js memakai override:true, .env selalu menang — di sini hanya diberi tahu.
+if [ "$CMD" != "clean" ]; then
+  for VAR_KEY in PTERO_PANEL_URL PTERO_CLIENT_API_KEY PTERO_SERVER_ID RCON_HOST RCON_PORT RCON_PASSWORD MC_HOST MC_BEDROCK_HOST; do
+    ENV_VAL="$(printenv "$VAR_KEY" 2>/dev/null || true)"
+    FILE_VAL="$(env_get "$VAR_KEY")"
+    if [ -n "${ENV_VAL:-}" ] && [ "$ENV_VAL" != "$FILE_VAL" ]; then
+      warn "Variabel lingkungan ${VAR_KEY} berbeda dari .env — .env yang dipakai."
+      dim "  environment: ${ENV_VAL:0:60}"
+      dim "  .env       : ${FILE_VAL:0:60}"
+      dim "  Bersihkan: pm2 restart cipismp-wa-bot --update-env (atau buka terminal baru)"
+    fi
+  done
+fi
 
 # ── clean: buang komentar & baris kosong ───────────────────────────────
 if [ "$CMD" = "clean" ]; then
