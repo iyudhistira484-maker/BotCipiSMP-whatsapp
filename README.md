@@ -354,6 +354,8 @@ bash scripts/env-keys.sh rcon --from-panel                     # baca server.pro
 - `--test` melakukan login RCON sungguhan + command `list`; kalau gagal, pesannya menyebut penyebabnya (port tertutup, password salah, atau password kosong).
 - Nilai yang mengandung `#`, spasi, atau tanda kutip ditulis otomatis dalam tanda kutip agar tidak terpotong `dotenv`.
 
+**Variabel lingkungan warisan**: PM2 dan terminal Cipi Panel mewariskan environment proses ke perintah yang dijalankan di dalamnya. Untuk kredensial server (`PTERO_*`, `RCON_*`, `MC_HOST`/`MC_PORT`/`MC_BEDROCK_HOST`/`MC_BEDROCK_PORT`), `.env` **selalu menang** — jadi mengubah `.env` + `pm2 restart --update-env` selalu cukup, walau shell/PM2 masih menyimpan nilai lama. `env-keys.sh` memperingatkan bila mendeteksi perbedaan.
+
 **Kunci ganda** (`PTERO_PANEL_URL` muncul dua kali) berbahaya: `dotenv` memakai nilai **terakhir**, sedangkan mata manusia melihat yang **pertama**. `clean` merapikannya — nilai terakhir dipertahankan, duplikat dibuang. `show`/`ptero`/`mc`/`rcon` juga memperingatkan bila ada kunci ganda.
 
 Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` / `mc --dry-run` (lihat yang akan ditulis), `ptero --test` tanpa `--key` (menguji key yang sudah tersimpan).
