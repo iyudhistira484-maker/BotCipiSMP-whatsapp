@@ -210,7 +210,14 @@ function describe(candidate, index) {
   if (candidates.length === 0) {
     warn('Tidak menemukan server Minecraft di VPS ini.');
     dim(`  Volume Wings : ${fs.existsSync(VOLUMES_DIR) ? VOLUMES_DIR + ' (tidak ada server.properties)' : VOLUMES_DIR + ' tidak ada'}`);
-    dim(`  Docker       : ${dockerOk ? 'aktif, tapi tidak ada container Minecraft' : 'tidak terpasang / tidak bisa diakses'}`);
+    const containerCount = dockerOk ? run('docker', ['ps', '-q']).split('\n').filter(Boolean).length : 0;
+    dim(
+      `  Docker       : ${
+        dockerOk
+          ? `aktif — ${containerCount} container berjalan, tidak ada yang terlihat seperti server MC`
+          : 'tidak terpasang / tidak bisa diakses'
+      }`
+    );
 
     const wingsActive = run('systemctl', ['is-active', 'wings']);
     if (wingsActive) dim(`  Wings        : ${wingsActive}`);

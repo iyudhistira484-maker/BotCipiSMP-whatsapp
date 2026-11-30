@@ -339,11 +339,13 @@ Ganti & uji RCON (jalur cadangan saat Pterodactyl API tidak bisa dipakai):
 ```bash
 bash scripts/env-keys.sh rcon --discover                     # cari server MC (volume Wings / container Docker) + IP/port/password
 bash scripts/env-keys.sh rcon --host 172.18.0.5 --port 25575 --password 'rahasia' --test
+bash scripts/env-keys.sh rcon --from-panel                     # baca server.properties + IP node via Pterodactyl API
 ```
 
 - `.bcall`, `.ya`, dan `.console` memakai **Pterodactyl API dulu**, RCON hanya cadangan — jadi kalau Pterodactyl `Unauthenticated`, RCON harus benar agar pesan tetap sampai.
 - Urutan cek: `enable-rcon=true` → `rcon.port` → `rcon.password` di `server.properties`, lalu server **direstart**.
 - Di Pterodactyl, port RCON tidak otomatis diekspos ke host: pakai **IP container** (`--discover` menampilkan), atau alokasikan port tambahan di panel lalu sesuaikan `rcon.port`.
+- `--from-panel` (butuh Client API Key valid) membaca `/server.properties` lewat Files API, menampilkan IP node dari alokasi port, lalu mengecek apakah RCON terbuka — praktis kalau server MC ada di node Pterodactyl lain yang tidak bisa diakses lewat Docker/disk VPS bot.
 - `--discover` membaca `server.properties` langsung dari **volume Wings** (`/var/lib/pterodactyl/volumes/*/server.properties`, bisa diarahkan lewat `PTERO_VOLUMES_DIR`) dan dari container Docker (`docker exec`), lalu mengecek apakah port RCON benar-benar menerima koneksi. Kalau server MC ada di node lain, script memberi dua pilihan: perbaiki Client API Key, atau alokasikan port RCON di panel.
 - `--test` melakukan login RCON sungguhan + command `list`; kalau gagal, pesannya menyebut penyebabnya (port tertutup, password salah, atau password kosong).
 - Nilai yang mengandung `#`, spasi, atau tanda kutip ditulis otomatis dalam tanda kutip agar tidak terpotong `dotenv`.
