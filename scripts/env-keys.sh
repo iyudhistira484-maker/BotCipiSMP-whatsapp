@@ -8,6 +8,7 @@
 #    ptero   Isi/ganti PTERO_PANEL_URL, PTERO_CLIENT_API_KEY, PTERO_SERVER_ID
 #            (bisa interaktif, bisa lewat flag, bisa langsung diuji)
 #    mc      Isi/ganti MC_HOST (Java), MC_BEDROCK_HOST (Bedrock/Geyser), port
+#    rcon    Isi/ganti RCON_HOST, RCON_PORT, RCON_PASSWORD + tes koneksi
 #    edit    Buka .env di nano (atau $EDITOR), permission 600
 #    show    Tampilkan nilai penting dengan API key disamarkan
 #
@@ -15,6 +16,7 @@
 #    bash scripts/env-keys.sh clean
 #    bash scripts/env-keys.sh ptero --key ptlc_xxxx --server a1b2c3d4 --test
 #    bash scripts/env-keys.sh mc --java cipismp.my.id --bedrock bedrock.cipismp.my.id
+#    bash scripts/env-keys.sh rcon --host 127.0.0.1 --port 25575 --password rahasia --test
 #    bash scripts/env-keys.sh edit
 #    bash scripts/env-keys.sh show
 # ═══════════════════════════════════════════════════════════════════════
@@ -35,9 +37,19 @@ MC_JAVA=""
 MC_BEDROCK=""
 MC_PORT_ARG=""
 MC_BEDROCK_PORT_ARG=""
+RCON_HOST_ARG=""
+RCON_PORT_ARG=""
+RCON_PASS=""
+DISCOVER=0
 DO_TEST=0
 DO_RESTART=1
 DRY_RUN=0
+
+clean_host() {
+  printf '%s' "$1" \
+    | tr -d ' \t\r' \
+    | sed -E 's#^[a-zA-Z]+://##; s#/.*$##; s#\.[[:space:]]*$##'
+}
 
 bold() { printf '\033[1;35m%s\033[0m\n' "$*"; }
 ok() { printf '\033[1;32m✦ %s\033[0m\n' "$*"; }
@@ -54,6 +66,7 @@ Perintah:
   clean            Hapus baris komentar (#) & baris kosong di .env (backup dulu)
   ptero            Ganti URL / Client API Key / Server ID Pterodactyl
   mc               Ganti alamat IP Java & Bedrock/Geyser (MC_HOST / MC_BEDROCK_HOST)
+  rcon             Ganti RCON_HOST / RCON_PORT / RCON_PASSWORD + tes koneksi
   edit             Buka .env di nano (atau $EDITOR)
   show             Tampilkan konfigurasi penting (API key disamarkan)
 
@@ -62,6 +75,13 @@ Opsi perintah mc:
   --bedrock <HOST>      Alamat Bedrock/Geyser, contoh bedrock.cipismp.my.id
   --port <PORT>         Port Java (default 25565)
   --bedrock-port <PORT> Port Bedrock (default 19132)
+
+Opsi perintah rcon:
+  --host <IP>           Host RCON (default 127.0.0.1)
+  --port <PORT>         Port RCON (default 25575) — alias: --rcon-port
+  --password <PASS>     rcon.password dari server.properties
+  --test                Uji koneksi + autentikasi + command "list"
+  --discover            Cari container Minecraft di Docker & tampilkan IP/port RCON
 
 Opsi perintah ptero:
   --key <API_KEY>       Client API key dari panel (diawali ptlc_)
@@ -79,7 +99,7 @@ TXT
 
 case "$CMD" in
   -h|--help|help|"") usage; exit 0 ;;
-  clean|ptero|mc|edit|show) ;;
+  clean|ptero|mc|rcon|edit|show) ;;
   *) usage; die "Perintah tidak dikenal: $CMD" ;;
 esac
 
@@ -91,8 +111,16 @@ while [ $# -gt 0 ]; do
     --server) PTERO_SERVER="${2:-}"; shift 2 ;;
     --java) MC_JAVA="${2:-}"; shift 2 ;;
     --bedrock) MC_BEDROCK="${2:-}"; shift 2 ;;
-    --port) MC_PORT_ARG="${2:-}"; shift 2 ;;
+    --rcon-port) RCON_PORT_ARG="${2:-}"; shift 2 ;;
+    --port)
+      # --port dipakai bersama: untuk `mc` = port Java, untuk `rcon` = port RCON
+      if [ "$CMD" = "rcon" ]; then RCON_PORT_ARG="${2:-}"; else MC_PORT_ARG="${2:-}"; fi
+      shift 2
+      ;;
     --bedrock-port) MC_BEDROCK_PORT_ARG="${2:-}"; shift 2 ;;
+    --host) RCON_HOST_ARG="${2:-}"; shift 2 ;;
+    --password) RCON_PASS="${2:-}"; shift 2 ;;
+    --discover) DISCOVER=1; shift ;;
     --test) DO_TEST=1; shift ;;
     --no-restart) DO_RESTART=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -128,7 +156,22 @@ env_get() {
     const fs = require("fs");
     const [file, key] = process.argv.slice(1);
     const m = fs.readFileSync(file, "utf8").match(new RegExp("^" + key + "=(.*)$", "m"));
-    if (m) process.stdout.write(m[1].trim().replace(/^["\x27]|["\x27]$/g, ""));
+    if (!m) process.exit(0);
+    let v = m[1].trim();
+    const quoted =
+      (v.startsWith(String.fromCharCode(34)) && v.endsWith(String.fromCharCode(34))) ||
+      (v.startsWith(String.fromCharCode(39)) && v.endsWith(String.fromCharCode(39)));
+    if (quoted) {
+      const q = v[0];
+      v = v.slice(1, -1);
+      if (q === String.fromCharCode(34)) {
+        v = v.replace(/\\n/g, "\n").replace(/\\r/g, "\r").replace(/\\"/g, String.fromCharCode(34)).replace(/\\\\/g, "\\");
+      }
+    } else {
+      const i = v.indexOf("#");
+      if (i >= 0) v = v.slice(0, i).trim();
+    }
+    process.stdout.write(v);
   ' "$ENV_FILE" "$1" 2>/dev/null || true
 }
 
@@ -151,11 +194,19 @@ env_set() {
 const fs = require('fs');
 const [file, ...pairs] = process.argv.slice(2);
 let content = fs.readFileSync(file, 'utf8');
+
+// dotenv memotong nilai pada '#' / spasi; bungkus tanda kutip bila perlu
+const encode = (value) => {
+  const needQuote = /[\s#"']/.test(value) || value.includes('\\');
+  if (!needQuote) return value;
+  return '"' + value.replace(/\\/g, '\\\\').replace(/"/g, '\\"') + '"';
+};
+
 for (const pair of pairs) {
   const idx = pair.indexOf('=');
   if (idx <= 0) continue;
   const key = pair.slice(0, idx);
-  const value = pair.slice(idx + 1);
+  const value = encode(pair.slice(idx + 1));
   const re = new RegExp('^' + key + '=.*$', 'm');
   if (re.test(content)) content = content.replace(re, () => `${key}=${value}`);
   else content += `${content.endsWith('\n') ? '' : '\n'}${key}=${value}\n`;
@@ -239,13 +290,170 @@ if [ "$CMD" = "show" ]; then
   exit 0
 fi
 
-# ── mc: alamat IP Java & Bedrock ──────────────────────────────────────
-clean_host() {
-  printf '%s' "$1" \
-    | tr -d ' \t\r' \
-    | sed -E 's#^[a-zA-Z]+://##; s#/.*$##; s#\.[[:space:]]*$##'
+# ── rcon: kredensial + diagnosa ───────────────────────────────────────
+tcp_open() {
+  timeout 3 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null
 }
 
+if [ "$CMD" = "rcon" ]; then
+  bold "RCON Minecraft (jalur cadangan saat Pterodactyl API gagal)"
+
+  if [ "$DISCOVER" = 1 ]; then
+    command -v docker >/dev/null 2>&1 \
+      || die "Docker tidak ada di VPS ini. Kalau server MC ada di node Pterodactyl lain, isi --host dengan IP node dan --port sesuai alokasi RCON di panel."
+    CANDIDATES="$(docker ps --format '{{.ID}}|{{.Names}}|{{.Image}}' 2>/dev/null \
+      | grep -Ei 'minecraft|paper|purpur|spigot|bukkit|fabric|forge|quilt|geyser|velocity' || true)"
+    if [ -z "$CANDIDATES" ]; then
+      warn "Tidak menemukan container Minecraft di VPS ini."
+      dim "Cek: docker ps -a | grep -i minecraft"
+      dim "Kalau server MC di node lain: bash scripts/env-keys.sh rcon --host <IP node> --port <port RCON> --password <pass> --test"
+      exit 0
+    fi
+    while IFS='|' read -r CID CNAME CIMAGE; do
+      [ -n "$CID" ] || continue
+      info "Container : ${CNAME} (${CIMAGE})"
+      CIP="$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "$CID" 2>/dev/null | awk '{print $1}')"
+      CPORT="$(docker exec "$CID" sh -c 'grep -E "^rcon.port=" /home/container/server.properties 2>/dev/null || grep -E "^rcon.port=" server.properties 2>/dev/null' 2>/dev/null | cut -d= -f2 | tr -d ' \r')"
+      CPORT="${CPORT:-25575}"
+      CPASS="$(docker exec "$CID" sh -c 'grep -E "^rcon.password=" /home/container/server.properties 2>/dev/null || grep -E "^rcon.password=" server.properties 2>/dev/null' 2>/dev/null | cut -d= -f2- | tr -d '\r')"
+      CENABLE="$(docker exec "$CID" sh -c 'grep -E "^enable-rcon=" /home/container/server.properties 2>/dev/null || grep -E "^enable-rcon=" server.properties 2>/dev/null' 2>/dev/null | cut -d= -f2 | tr -d ' \r')"
+      MAPPED="$(docker port "$CID" 2>/dev/null | grep -E "/tcp" | grep -E ":${CPORT}$|:25575$" || true)"
+      dim "IP container : ${CIP:-tidak diketahui}"
+      dim "enable-rcon  : ${CENABLE:-tidak terbaca}"
+      dim "rcon.port    : ${CPORT}"
+      dim "rcon.password: $(mask "$CPASS")"
+      if [ -n "$MAPPED" ]; then
+        dim "Port host    : ${MAPPED}"
+      else
+        dim "Port host    : belum dialokasikan (normal di Pterodactyl)"
+      fi
+      if [ -n "$CIP" ] && tcp_open "$CIP" "$CPORT"; then
+        ok "RCON MERESPONS di ${CIP}:${CPORT}"
+      elif [ -n "$CIP" ]; then
+        warn "RCON tidak merespons di ${CIP}:${CPORT} (enable-rcon=false?)"
+      fi
+      if [ -n "$CPASS" ]; then
+        echo
+        info "Saran (salin, ganti password bila perlu):"
+        dim "bash scripts/env-keys.sh rcon --host ${CIP:-127.0.0.1} --port ${CPORT} --password '<password>' --test"
+      else
+        echo
+        warn "rcon.password kosong di server.properties — isi dulu lalu restart server MC."
+      fi
+      echo
+    done <<< "$CANDIDATES"
+    dim "Catatan: IP container bisa berubah setelah restart. Untuk permanen, alokasikan port di panel Pterodactyl."
+    exit 0
+  fi
+
+  CURRENT_HOST="$(env_get RCON_HOST)"
+  CURRENT_PORT="$(env_get RCON_PORT)"
+  CURRENT_PASS="$(env_get RCON_PASSWORD)"
+
+  [ -n "$RCON_HOST_ARG" ] || RCON_HOST_ARG="${CURRENT_HOST:-127.0.0.1}"
+  [ -n "$RCON_PORT_ARG" ] || RCON_PORT_ARG="${CURRENT_PORT:-25575}"
+  [ -n "$RCON_PASS" ] || RCON_PASS="$CURRENT_PASS"
+
+  if [ -t 0 ] && [ "$HAS_FLAGS" -eq 0 ]; then
+    printf 'Host RCON (IP VPS/server MC) [%s]: ' "$RCON_HOST_ARG"
+    read -r IN_HOST || true
+    [ -n "${IN_HOST:-}" ] && RCON_HOST_ARG="$IN_HOST"
+
+    printf 'Port RCON [%s]: ' "$RCON_PORT_ARG"
+    read -r IN_PORT || true
+    [ -n "${IN_PORT:-}" ] && RCON_PORT_ARG="$IN_PORT"
+
+    printf 'Password RCON (kosongkan = pakai tersimpan): '
+    if ! read -rs IN_PASS; then IN_PASS=""; fi
+    printf '\n'
+    [ -n "${IN_PASS:-}" ] && RCON_PASS="$IN_PASS"
+  fi
+
+  RCON_HOST_ARG="$(clean_host "$RCON_HOST_ARG")"
+  [ -n "$RCON_HOST_ARG" ] || die "Host RCON kosong."
+  RAW_RPORT="$RCON_PORT_ARG"
+  RCON_PORT_ARG="$(printf '%s' "${RCON_PORT_ARG:-}" | tr -cd '0-9')"
+  if ! printf '%s' "$RCON_PORT_ARG" | grep -qE '^[0-9]{1,5}$'; then
+    warn "Port RCON '${RAW_RPORT}' tidak valid — memakai 25575."
+    RCON_PORT_ARG=25575
+  elif [ "$RCON_PORT_ARG" -lt 1 ] || [ "$RCON_PORT_ARG" -gt 65535 ]; then
+    warn "Port RCON '${RAW_RPORT}' di luar rentang — memakai 25575."
+    RCON_PORT_ARG=25575
+  fi
+
+  change_needed=1
+  if [ "$RCON_HOST_ARG" = "$CURRENT_HOST" ] && [ "$RCON_PORT_ARG" = "${CURRENT_PORT:-25575}" ] && [ "$RCON_PASS" = "$CURRENT_PASS" ]; then
+    change_needed=0
+  fi
+
+  info "RCON sekarang : ${CURRENT_HOST:-(kosong)}:${CURRENT_PORT:-(kosong)} (password $(mask "$CURRENT_PASS"))"
+  echo
+  info "Akan disimpan:"
+  dim "RCON_HOST=${RCON_HOST_ARG}"
+  dim "RCON_PORT=${RCON_PORT_ARG}"
+  dim "RCON_PASSWORD=$(mask "$RCON_PASS")"
+
+  if [ "$DRY_RUN" = 1 ]; then
+    warn "DRY-RUN: .env tidak diubah."
+    exit 0
+  fi
+
+  if [ -z "$RCON_PASS" ]; then
+    warn "Password RCON kosong — bot tidak akan bisa memakai RCON."
+    dim "Isi rcon.password di server.properties, restart server MC, lalu ulangi."
+  fi
+
+  if [ "$change_needed" -eq 1 ]; then
+    backup_env
+    env_set \
+      "RCON_HOST=${RCON_HOST_ARG}" \
+      "RCON_PORT=${RCON_PORT_ARG}" \
+      "RCON_PASSWORD=${RCON_PASS}"
+    ok "Kredensial RCON tersimpan di .env (permission 600)."
+  else
+    info "Tidak ada perubahan nilai — .env dibiarkan apa adanya."
+  fi
+
+  if [ "$DO_TEST" -eq 1 ]; then
+    bold "Uji koneksi RCON"
+    if node - <<'NODE'
+const ptero = require('./lib/ptero');
+(async () => {
+  const t0 = Date.now();
+  const res = await ptero.sendRconCommand('list');
+  console.log(`  ✓ Tersambung + login dalam ${Date.now() - t0} ms`);
+  const first = String(res.response || '').trim().split('\n')[0];
+  if (first) console.log(`  ✓ Balasan server: ${first.slice(0, 160)}`);
+  process.exit(0);
+})().catch((err) => {
+  const msg = String(err.message || err);
+  console.error(`  ✗ ${msg.slice(0, 200)}`);
+  const hint = ptero.rconHint(msg);
+  if (hint) console.error(`    ${hint}`);
+  process.exit(1);
+});
+NODE
+    then
+      ok "RCON VALID — bot bisa mengirim pesan ke Minecraft lewat RCON."
+    else
+      warn "RCON gagal. Perbaiki sesuai petunjuk di atas, lalu ulangi:"
+      dim "bash scripts/env-keys.sh rcon --test"
+    fi
+  else
+    info "Lewati uji koneksi (tambahkan --test untuk memeriksa RCON)."
+  fi
+
+  if [ "$change_needed" -eq 1 ] && [ "$DO_RESTART" -eq 1 ] && command -v pm2 >/dev/null 2>&1; then
+    pm2 restart "$PM2_APP" --update-env >/dev/null 2>&1 \
+      && ok "PM2 '$PM2_APP' direstart dengan env baru." \
+      || warn "Gagal restart PM2 — jalankan manual: pm2 restart $PM2_APP --update-env"
+  fi
+
+  dim "Uji di WhatsApp: .bcall <pesan>, atau .console list"
+  exit 0
+fi
+
+# ── mc: alamat IP Java & Bedrock ──────────────────────────────────────
 if [ "$CMD" = "mc" ]; then
   bold "Alamat server Minecraft (Java & Bedrock)"
 
