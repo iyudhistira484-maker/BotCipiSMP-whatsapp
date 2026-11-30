@@ -320,8 +320,17 @@ const config = {
   downloader: {
     cobaltApiUrl: (process.env.COBALT_API_URL || '').replace(/\/+$/, ''),
     apiKey: process.env.DOWNLOADER_API_KEY || '',
-    timeoutMs: 20000,
-    maxDownloadBytes: 48 * 1024 * 1024, // Batas aman 48 MB agar RAM panel hemat
+    timeoutMs: Math.max(5000, Number(process.env.DOWNLOADER_TIMEOUT_MS || 20000)),
+    // Batas ukuran file; video HD lebih besar, jadi bisa dinaikkan lewat .env
+    maxDownloadBytes: Math.max(8, Number(process.env.DOWNLOAD_MAX_MB || 64)) * 1024 * 1024,
+    // Kualitas unduhan: 'hd' (default) memprioritaskan 1080p / tanpa watermark HD
+    preferHd: String(process.env.DOWNLOAD_QUALITY || 'hd').toLowerCase() !== 'sd',
+    maxHeightHd: Math.max(480, Number(process.env.DOWNLOAD_MAX_HEIGHT || 1080)),
+    // API key / endpoint khusus per platform (opsional, dicoba lebih dulu)
+    tiktokApiUrl: (process.env.TIKTOK_API_URL || '').trim(),
+    tiktokApiKey: (process.env.TIKTOK_API_KEY || '').trim(),
+    instagramApiUrl: (process.env.IG_API_URL || '').trim(),
+    instagramApiKey: (process.env.IG_API_KEY || '').trim(),
   },
 
   // Pengaturan Broadcast Multi-Platform (Fase 3)
