@@ -21,6 +21,7 @@
     "backup": "node -e \"(async()=>{const b=require('./lib/backup');const db=require('./lib/database');await db.initDatabase();const r=await b.createBackup('cli');db.closeDatabase();console.log(r);})()\"",
     "check": "node scripts/smoke-test.js",
     "test:panel": "node scripts/panel-test.js",
+    "verify:owner": "node scripts/verify-owner-sanctions.js",
     "test": "node scripts/smoke-test.js && node scripts/e2e-full-test.js && node scripts/panel-test.js",
     "panel:enable": "bash scripts/enable-panel.sh",
     "panel:domain": "bash scripts/enable-domain.sh",

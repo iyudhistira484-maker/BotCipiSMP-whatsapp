@@ -343,6 +343,32 @@ Atur di `.env`:
 7. **Cloud backup (Google Drive)**: dengan `BACKUP_CLOUD_ENABLED=true` dan `rclone` terpasang (`rclone config` → remote `gdrive`), setiap snapshot harian ikut diunggah ke `BACKUP_CLOUD_REMOTE`. Tombol **Upload Backup Terbaru** dan riwayat upload ada di panel *Storage*.
 8. **`.doctor` diagnostik**: 11 pemeriksaan (integritas SQLite, ukuran WAL, sisa disk, kesegaran backup, cloud, sesi WA, Pterodactyl, RCON, watchdog, 2FA, registry command) dengan status OK/peringatan/gagal — juga tersedia sebagai kartu *Health Check* di panel *Runtime*.
 
+#### Verifikasi otomatis: command khusus Owner & sanksi pelanggaran
+
+```bash
+npm run verify:owner        # = node scripts/verify-owner-sanctions.js
+```
+
+Script ini membuktikan dua hal dengan bukti (bukan asumsi), memakai **database sementara** di `/tmp` sehingga DB bot tidak tersentuh:
+
+1. **Proteksi command owner** — 21 pemeriksaan:
+   - semua file di `commands/owner/` wajib `ownerOnly: true` (33 command),
+   - command sensitif (`sh`, `eval`, `restartbot`, `ban`, `addprem`, `bc`, `vps`, `lockdown`, …) wajib owner-only,
+   - tidak ada nama/alias yang bertabrakan sehingga command owner bisa dipanggil lewat jalan lain,
+   - gerbang `if (cmd.ownerOnly && !senderIsOwner)` **benar-benar dieksekusi sebelum handler**,
+   - shortcut `$ perintah` (shell) hanya untuk owner; non-owner diabaikan,
+   - lockdown, maintenance, dan ban tidak bisa mengunci owner,
+   - `isOwner()` benar untuk 3 format nomor dan menolak nomor asing.
+2. **Sanksi pelanggaran** — diuji nyata, bukan dibaca dari dokumen:
+   - warn 1–2 belum menghukum, warn ke-`WARN_MUTE_THRESHOLD` → **mute** `WARN_MUTE_HOURS` jam,
+   - `.unwarn` melepas mute, warn kedaluwarsa dipangkas setelah `WARN_EXPIRY_DAYS`,
+   - bila `WARN_KICK_THRESHOLD>0` → `action: 'kick'`,
+   - antikasar: pelanggaran → hapus pesan + warn (admin grup & owner kebal),
+   - antilink: tautan luar ditolak, domain resmi komunitas lolos,
+   - antispam: `burst_flood` & `duplicate_flood` terdeteksi sesuai `spamMaxMessages`/`spamDuplicateMax`.
+
+Di akhir, script mencetak **inventaris 36 command khusus owner** dan **matriks pelanggaran → hukuman** yang dibaca dari `.env` aktif (jadi kalau kamu mengubah ambang, laporannya ikut berubah). Exit code `1` bila ada satu saja yang gagal — cocok dipakai sebagai gate sebelum deploy.
+
 ### J. Gelombang 5A — Marketplace, Musim, Anti-Kasar & Absensi Event MC
 
 | Variabel `.env` | Default | Penjelasan |
