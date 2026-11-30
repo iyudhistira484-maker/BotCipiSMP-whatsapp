@@ -315,7 +315,7 @@ Atur di `.env`:
 |---|---|---|
 | `WARN_MUTE_THRESHOLD` | `3` | Jumlah warn sebelum member otomatis di-mute |
 | `WARN_MUTE_HOURS` | `6` | Durasi mute otomatis (jam) |
-| `WARN_KICK_THRESHOLD` | `0` | `>0` = auto-kick setelah N warn (0 = hanya mute) |
+| `WARN_KICK_THRESHOLD` | `0` | `>0` = **kick otomatis** setelah N warn (0 = hanya mute). Bot wajib Admin grup; bila kick gagal → dialihkan ke mute, dan Owner/admin grup tidak pernah dikick otomatis. |
 | `WARN_EXPIRY_DAYS` | `30` | Warn lama otomatis kedaluwarsa |
 | `RAID_GUARD_ENABLED` | `true` | Deteksi lonjakan member join |
 | `RAID_JOIN_THRESHOLD` | `8` | Jumlah join pemicu anti-raid |
@@ -343,15 +343,17 @@ Atur di `.env`:
 7. **Cloud backup (Google Drive)**: dengan `BACKUP_CLOUD_ENABLED=true` dan `rclone` terpasang (`rclone config` → remote `gdrive`), setiap snapshot harian ikut diunggah ke `BACKUP_CLOUD_REMOTE`. Tombol **Upload Backup Terbaru** dan riwayat upload ada di panel *Storage*.
 8. **`.doctor` diagnostik**: 11 pemeriksaan (integritas SQLite, ukuran WAL, sisa disk, kesegaran backup, cloud, sesi WA, Pterodactyl, RCON, watchdog, 2FA, registry command) dengan status OK/peringatan/gagal — juga tersedia sebagai kartu *Health Check* di panel *Runtime*.
 
+9. **Eskalasi hukuman bertingkat: warn → mute → kick**: `lib/sanctions.js` menjadi satu-satunya eksekutor sanksi, dipakai oleh `.warn` maupun filter kata kasar. Saat ambang `WARN_KICK_THRESHOLD` tercapai, member **benar-benar dikeluarkan** dari grup (`groupParticipantsUpdate` → `remove`) dan kejadiannya dicatat (`member_auto_kicked`). Pengaman: Owner tidak pernah dikick, admin/superadmin grup tidak dikick otomatis (dialihkan ke mute), dan bila kick gagal — mis. bot belum Admin grup — member otomatis **dimute** (`auto_kick_failed_fallback_mute`) supaya tidak lolos tanpa hukuman.
+
 #### Verifikasi otomatis: command khusus Owner & sanksi pelanggaran
 
 ```bash
 npm run verify:owner        # = node scripts/verify-owner-sanctions.js
 ```
 
-Script ini membuktikan dua hal dengan bukti (bukan asumsi), memakai **database sementara** di `/tmp` sehingga DB bot tidak tersentuh:
+Script ini membuktikan dua hal dengan bukti (bukan asumsi), memakai **database sementara** di `/tmp` sehingga DB bot tidak tersentuh — total **24 pemeriksaan**:
 
-1. **Proteksi command owner** — 21 pemeriksaan:
+1. **Proteksi command owner** — 7 pemeriksaan:
    - semua file di `commands/owner/` wajib `ownerOnly: true` (33 command),
    - command sensitif (`sh`, `eval`, `restartbot`, `ban`, `addprem`, `bc`, `vps`, `lockdown`, …) wajib owner-only,
    - tidak ada nama/alias yang bertabrakan sehingga command owner bisa dipanggil lewat jalan lain,
@@ -359,10 +361,10 @@ Script ini membuktikan dua hal dengan bukti (bukan asumsi), memakai **database s
    - shortcut `$ perintah` (shell) hanya untuk owner; non-owner diabaikan,
    - lockdown, maintenance, dan ban tidak bisa mengunci owner,
    - `isOwner()` benar untuk 3 format nomor dan menolak nomor asing.
-2. **Sanksi pelanggaran** — diuji nyata, bukan dibaca dari dokumen:
+2. **Sanksi pelanggaran** — diuji nyata, bukan dibaca dari dokumen (17 pemeriksaan):
    - warn 1–2 belum menghukum, warn ke-`WARN_MUTE_THRESHOLD` → **mute** `WARN_MUTE_HOURS` jam,
    - `.unwarn` melepas mute, warn kedaluwarsa dipangkas setelah `WARN_EXPIRY_DAYS`,
-   - bila `WARN_KICK_THRESHOLD>0` → `action: 'kick'`,
+   - bila `WARN_KICK_THRESHOLD>0` → `action: 'kick'`, lalu **eksekusi kick diuji nyata**: `remove` benar-benar dipanggil (audit `member_auto_kicked`), kick gagal → fallback mute (audit `auto_kick_failed_fallback_mute`), dan Owner/admin grup terbukti tidak pernah dikick,
    - antikasar: pelanggaran → hapus pesan + warn (admin grup & owner kebal),
    - antilink: tautan luar ditolak, domain resmi komunitas lolos,
    - antispam: `burst_flood` & `duplicate_flood` terdeteksi sesuai `spamMaxMessages`/`spamDuplicateMax`.

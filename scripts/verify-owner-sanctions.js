@@ -58,6 +58,7 @@ function section(title) {
 
 /* ── Muat konfigurasi & database sementara ─────────────────────────── */
 const config = require('../config');
+config.logLevel = 'error'; // laporan cukup ringkas: log DB/info disembunyikan
 const {
   initDatabase,
   closeDatabase,
@@ -299,11 +300,94 @@ const SENSITIVE_NAMES = [
       warnMod.addWarning({ groupJid: gKick, targetJid: tKick, actorJid: config.ownerNumbers[0], reason: 'k1' });
       const res = warnMod.addWarning({ groupJid: gKick, targetJid: tKick, actorJid: config.ownerNumbers[0], reason: 'k2' });
       assert.strictEqual(res.action, 'kick', `action = ${res.action}, seharusnya kick`);
-      return 'action kick dikembalikan ke pemanggil (eksekusi kick oleh handler grup)';
+      return 'action kick dikembalikan oleh addWarning (eksekusi diuji pada 3 pemeriksaan berikutnya)';
     } finally {
       config.warn.kickThreshold = original;
       warnMod.clearWarnings({ groupJid: gKick, targetJid: tKick });
     }
+  });
+
+  const { applyWarnPenalty } = require('../lib/sanctions');
+
+  await check('Eksekusi KICK nyata: member benar-benar dikeluarkan (remove) + audit log', async () => {
+    const g = '120363000090011@g.us';
+    const t = '628900000011@s.whatsapp.net';
+    ensureUser(t, 'Anggota Uji Kick');
+    const calls = [];
+    const sock = {
+      groupParticipantsUpdate: async (jid, targets, action) => { calls.push({ jid, targets, action }); },
+      groupMetadata: async () => ({ participants: [{ id: t, admin: null }] }),
+    };
+    const res = await applyWarnPenalty({
+      sock,
+      groupJid: g,
+      targetJid: t,
+      warnResult: { action: 'kick', count: 5 },
+      actorJid: config.ownerNumbers[0],
+    });
+    assert.strictEqual(res.kicked, true, 'kick tidak dieksekusi');
+    assert.strictEqual(calls.length, 1, `groupParticipantsUpdate dipanggil ${calls.length}x`);
+    assert.strictEqual(calls[0].action, 'remove', `aksi = ${calls[0].action}`);
+    assert.strictEqual(calls[0].targets[0], t, 'target kick salah');
+    const log = getDb().get("SELECT COUNT(*) AS c FROM logs WHERE action = 'member_auto_kicked'");
+    assert(Number(log.c) >= 1, 'audit member_auto_kicked tidak tercatat');
+    return 'remove dipanggil 1x, audit member_auto_kicked tercatat';
+  });
+
+  await check('Kick GAGAL (bot belum admin) → fallback MUTE, member tidak lolos', async () => {
+    const g = '120363000090012@g.us';
+    const t = '628900000012@s.whatsapp.net';
+    ensureUser(t, 'Anggota Uji Gagal Kick');
+    const sock = {
+      groupParticipantsUpdate: async () => { throw new Error('not-authorized'); },
+      groupMetadata: async () => ({ participants: [] }),
+    };
+    const res = await applyWarnPenalty({
+      sock,
+      groupJid: g,
+      targetJid: t,
+      warnResult: { action: 'kick', count: 5 },
+      actorJid: config.ownerNumbers[0],
+    });
+    assert.strictEqual(res.kicked, false);
+    assert.strictEqual(res.muted, true, 'fallback mute tidak dijalankan');
+    assert(warnMod.isMuted(g, t), 'member tidak ter-mute setelah kick gagal');
+    const log = getDb().get("SELECT COUNT(*) AS c FROM logs WHERE action = 'auto_kick_failed_fallback_mute'");
+    assert(Number(log.c) >= 1, 'audit fallback mute tidak tercatat');
+    warnMod.clearWarnings({ groupJid: g, targetJid: t });
+    return 'gagal kick → mute otomatis + audit auto_kick_failed_fallback_mute';
+  });
+
+  await check('Pengaman: Owner & admin grup TIDAK PERNAH dikick otomatis', async () => {
+    const g = '120363000090013@g.us';
+    const calls = [];
+    const ownerTarget = '6281234567890@s.whatsapp.net';
+    const adminTarget = '628900000013@s.whatsapp.net';
+    ensureUser(adminTarget, 'Admin Uji');
+
+    const sock = {
+      groupParticipantsUpdate: async (jid, targets, action) => { calls.push({ targets, action }); },
+      groupMetadata: async () => ({ participants: [{ id: adminTarget, admin: 'admin' }] }),
+    };
+
+    const ownerRes = await applyWarnPenalty({
+      sock, groupJid: g, targetJid: ownerTarget,
+      warnResult: { action: 'kick', count: 99 }, actorJid: 'system:test',
+    });
+    assert.strictEqual(ownerRes.kicked, false, 'owner dikick!');
+    assert.strictEqual(ownerRes.skipped, 'owner');
+    assert.strictEqual(calls.length, 0, 'soket tetap dipanggil untuk target owner');
+
+    const adminRes = await applyWarnPenalty({
+      sock, groupJid: g, targetJid: adminTarget,
+      warnResult: { action: 'kick', count: 99 }, actorJid: 'system:test',
+    });
+    assert.strictEqual(adminRes.kicked, false, 'admin grup dikick!');
+    assert.strictEqual(adminRes.skipped, 'admin');
+    assert.strictEqual(calls.length, 0, 'soket dipanggil untuk target admin');
+    assert.strictEqual(adminRes.muted, true, 'admin grup harus tetap kena mute, bukan dibiarkan');
+    warnMod.clearWarnings({ groupJid: g, targetJid: adminTarget });
+    return 'owner & admin grup aman (dialihkan ke mute)';
   });
 
   await check('Antitoxic: kata kasar → hapus pesan + warn (admin/owner kebal)', () => {
@@ -380,7 +464,7 @@ const SENSITIVE_NAMES = [
   const matrix = [
     [`Kata kasar (antikasar)`, `hapus pesan=${config.antitoxic.deleteMessage ? 'ya' : 'tidak'}, warn otomatis=${config.antitoxic.warnPerViolation ? 'ya' : 'tidak'}`],
     [`Warn ${config.warn.muteThreshold}x`, `mute ${config.warn.muteHours} jam (otomatis)`],
-    [config.warn.kickThreshold > 0 ? `Warn ${config.warn.kickThreshold}x` : 'Warn (ambang kick)', config.warn.kickThreshold > 0 ? 'kick otomatis' : 'kick otomatis NONAKTIF (WARN_KICK_THRESHOLD=0)'],
+    [config.warn.kickThreshold > 0 ? `Warn ${config.warn.kickThreshold}x` : 'Warn (ambang kick)', config.warn.kickThreshold > 0 ? 'KICK otomatis (bot harus Admin); gagal → mute; owner/admin grup aman' : 'kick otomatis NONAKTIF (WARN_KICK_THRESHOLD=0) → hanya mute'],
     [`Warn kedaluwarsa`, `dinonaktifkan setelah ${config.warn.expiryDays} hari`],
     [`Tautan luar / invite grup lain`, 'ditolak + hapus pesan + warn (admin grup dikecualikan)'],
     [`Banjir pesan > ${config.moderation.spamMaxMessages}/${config.moderation.spamWindowMs / 1000}s atau ${config.moderation.spamDuplicateMax}x identik`, 'deteksi burst_flood / duplicate_flood → hapus + warn'],
