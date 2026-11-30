@@ -26,6 +26,12 @@ module.exports = {
         ? status.host
         : `${status.host}:${status.javaPort}`;
 
+    const bedrockHost = status.bedrockHost || config.minecraft.bedrockHost || status.host;
+    const bedrockAddr =
+      Number(status.bedrockPort) === 19132
+        ? bedrockHost
+        : `${bedrockHost}:${status.bedrockPort}`;
+
     const samplePlayersText =
       status.online && status.playerSample.length > 0
         ? status.playerSample
@@ -41,7 +47,7 @@ module.exports = {
       [
         `✦ Status    : ${status.online ? 'ONLINE ✅' : 'OFFLINE / MAINTENANCE ❌'}`,
         `✦ IP Java   : ${keep(javaAddr)}`,
-        `✦ Bedrock   : ${keep(status.host)} (Port ${status.bedrockPort})`,
+        `✦ IP Bedrock: ${keep(bedrockAddr)}`,
         `✦ Versi     : ${keep(status.version || '-')}`,
         `✦ Pemain    : ${formatNumber(status.playersOnline)} / ${formatNumber(status.playersMax)} online`,
         `✦ MOTD      : ${keep(status.motd)}`,

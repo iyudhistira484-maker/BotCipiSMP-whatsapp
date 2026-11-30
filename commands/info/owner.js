@@ -65,6 +65,7 @@ module.exports = {
         `✦ Nama    : ${keep(ownerName)}`,
         `✦ Nomor   : +${keep(primaryOwner)}`,
         `✦ Server  : ${keep(config.minecraft.host)}`,
+        `✦ Bedrock : ${keep(config.minecraft.bedrockHost || config.minecraft.host)}`,
         `◦ Hubungi owner dengan sopan bila ada kendala atau keperluan penting ya ♡`,
       ],
       { footer: config.footer }

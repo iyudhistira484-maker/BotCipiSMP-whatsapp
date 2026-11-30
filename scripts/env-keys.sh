@@ -7,12 +7,14 @@
 #            supaya enak dibaca/diedit pakai nano. Otomatis backup dulu.
 #    ptero   Isi/ganti PTERO_PANEL_URL, PTERO_CLIENT_API_KEY, PTERO_SERVER_ID
 #            (bisa interaktif, bisa lewat flag, bisa langsung diuji)
+#    mc      Isi/ganti MC_HOST (Java), MC_BEDROCK_HOST (Bedrock/Geyser), port
 #    edit    Buka .env di nano (atau $EDITOR), permission 600
 #    show    Tampilkan nilai penting dengan API key disamarkan
 #
 #  Contoh:
 #    bash scripts/env-keys.sh clean
 #    bash scripts/env-keys.sh ptero --key ptlc_xxxx --server a1b2c3d4 --test
+#    bash scripts/env-keys.sh mc --java cipismp.my.id --bedrock bedrock.cipismp.my.id
 #    bash scripts/env-keys.sh edit
 #    bash scripts/env-keys.sh show
 # ═══════════════════════════════════════════════════════════════════════
@@ -29,6 +31,10 @@ CMD="${1:-}"
 PTERO_KEY=""
 PTERO_URL=""
 PTERO_SERVER=""
+MC_JAVA=""
+MC_BEDROCK=""
+MC_PORT_ARG=""
+MC_BEDROCK_PORT_ARG=""
 DO_TEST=0
 DO_RESTART=1
 DRY_RUN=0
@@ -47,8 +53,15 @@ Penggunaan: bash scripts/env-keys.sh <perintah> [opsi]
 Perintah:
   clean            Hapus baris komentar (#) & baris kosong di .env (backup dulu)
   ptero            Ganti URL / Client API Key / Server ID Pterodactyl
+  mc               Ganti alamat IP Java & Bedrock/Geyser (MC_HOST / MC_BEDROCK_HOST)
   edit             Buka .env di nano (atau $EDITOR)
   show             Tampilkan konfigurasi penting (API key disamarkan)
+
+Opsi perintah mc:
+  --java <HOST>         Alamat Java Edition, contoh cipismp.my.id
+  --bedrock <HOST>      Alamat Bedrock/Geyser, contoh bedrock.cipismp.my.id
+  --port <PORT>         Port Java (default 25565)
+  --bedrock-port <PORT> Port Bedrock (default 19132)
 
 Opsi perintah ptero:
   --key <API_KEY>       Client API key dari panel (diawali ptlc_)
@@ -66,7 +79,7 @@ TXT
 
 case "$CMD" in
   -h|--help|help|"") usage; exit 0 ;;
-  clean|ptero|edit|show) ;;
+  clean|ptero|mc|edit|show) ;;
   *) usage; die "Perintah tidak dikenal: $CMD" ;;
 esac
 
@@ -75,6 +88,10 @@ while [ $# -gt 0 ]; do
     --key) PTERO_KEY="${2:-}"; shift 2 ;;
     --url) PTERO_URL="${2:-}"; shift 2 ;;
     --server) PTERO_SERVER="${2:-}"; shift 2 ;;
+    --java) MC_JAVA="${2:-}"; shift 2 ;;
+    --bedrock) MC_BEDROCK="${2:-}"; shift 2 ;;
+    --port) MC_PORT_ARG="${2:-}"; shift 2 ;;
+    --bedrock-port) MC_BEDROCK_PORT_ARG="${2:-}"; shift 2 ;;
     --test) DO_TEST=1; shift ;;
     --no-restart) DO_RESTART=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -114,6 +131,20 @@ env_get() {
   ' "$ENV_FILE" "$1" 2>/dev/null || true
 }
 
+env_insert_after() {
+  node - "$ENV_FILE" "$1" "$2" <<'NODE'
+const fs = require('fs');
+const [file, anchor, pair] = process.argv.slice(2);
+let content = fs.readFileSync(file, 'utf8');
+const key = pair.split('=')[0];
+if (new RegExp('^' + key + '=', 'm').test(content)) process.exit(0);
+const lines = content.split('\n');
+const i = lines.findIndex((l) => new RegExp('^' + anchor + '=').test(l));
+if (i >= 0) lines.splice(i + 1, 0, pair);
+else lines.push(pair);
+fs.writeFileSync(file, lines.join('\n'), { mode: 0o600 });
+NODE
+}
 env_set() {
   node - "$ENV_FILE" "$@" <<'NODE'
 const fs = require('fs');
@@ -199,7 +230,96 @@ if [ "$CMD" = "show" ]; then
   printf '  %-24s %s\n' "DOWNLOAD_QUALITY" "$(env_get DOWNLOAD_QUALITY)"
   printf '  %-24s %s\n' "TIKTOK_API_KEY" "$(mask "$(env_get TIKTOK_API_KEY)")"
   printf '  %-24s %s\n' "IG_API_KEY" "$(mask "$(env_get IG_API_KEY)")"
+  printf '  %-24s %s\n' "MC_HOST (Java)" "$(env_get MC_HOST)"
+  printf '  %-24s %s\n' "MC_BEDROCK_HOST" "$(env_get MC_BEDROCK_HOST)"
+  printf '  %-24s %s\n' "MC_PORT" "$(env_get MC_PORT)"
+  printf '  %-24s %s\n' "MC_BEDROCK_PORT" "$(env_get MC_BEDROCK_PORT)"
   printf '  %-24s %s\n' "PANEL_PORT" "$(env_get PANEL_PORT)"
+  exit 0
+fi
+
+# ── mc: alamat IP Java & Bedrock ──────────────────────────────────────
+clean_host() {
+  printf '%s' "$1" \
+    | tr -d ' \t\r' \
+    | sed -E 's#^[a-zA-Z]+://##; s#/.*$##; s#\.[[:space:]]*$##'
+}
+
+if [ "$CMD" = "mc" ]; then
+  bold "Alamat server Minecraft (Java & Bedrock)"
+
+  CURRENT_JAVA="$(env_get MC_HOST)"
+  CURRENT_BEDROCK="$(env_get MC_BEDROCK_HOST)"
+  CURRENT_PORT="$(env_get MC_PORT)"
+  CURRENT_BPORT="$(env_get MC_BEDROCK_PORT)"
+
+  [ -n "$MC_JAVA" ] || MC_JAVA="$CURRENT_JAVA"
+  [ -n "$MC_BEDROCK" ] || MC_BEDROCK="$CURRENT_BEDROCK"
+  [ -n "$MC_PORT_ARG" ] || MC_PORT_ARG="${CURRENT_PORT:-25565}"
+  [ -n "$MC_BEDROCK_PORT_ARG" ] || MC_BEDROCK_PORT_ARG="${CURRENT_BPORT:-19132}"
+
+  if [ -t 0 ]; then
+    printf 'IP Java Edition   [%s]: ' "${MC_JAVA:-cipismp.my.id}"
+    read -r IN_JAVA || true
+    [ -n "${IN_JAVA:-}" ] && MC_JAVA="$IN_JAVA"
+
+    printf 'IP Bedrock/Geyser [%s]: ' "${MC_BEDROCK:-bedrock.cipismp.my.id}"
+    read -r IN_BEDROCK || true
+    [ -n "${IN_BEDROCK:-}" ] && MC_BEDROCK="$IN_BEDROCK"
+  fi
+
+  MC_JAVA="$(clean_host "$MC_JAVA")"
+  MC_BEDROCK="$(clean_host "$MC_BEDROCK")"
+
+  [ -n "$MC_JAVA" ] || die "IP Java masih kosong."
+  [ -n "$MC_BEDROCK" ] || die "IP Bedrock masih kosong."
+  printf '%s' "$MC_JAVA" | grep -qE '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$' \
+    || die "IP Java tidak valid: '$MC_JAVA'"
+  printf '%s' "$MC_BEDROCK" | grep -qE '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$' \
+    || die "IP Bedrock tidak valid: '$MC_BEDROCK'"
+  printf '%s' "$MC_PORT_ARG" | grep -qE '^[0-9]{1,5}$' || die "Port Java tidak valid: '$MC_PORT_ARG'"
+  printf '%s' "$MC_BEDROCK_PORT_ARG" | grep -qE '^[0-9]{1,5}$' || die "Port Bedrock tidak valid: '$MC_BEDROCK_PORT_ARG'"
+
+  info "IP Java sekarang   : ${CURRENT_JAVA:-(kosong)}"
+  info "IP Bedrock sekarang: ${CURRENT_BEDROCK:-(kosong)}"
+  echo
+  info "Akan disimpan:"
+  dim "MC_HOST=${MC_JAVA}"
+  dim "MC_PORT=${MC_PORT_ARG}"
+  dim "MC_BEDROCK_HOST=${MC_BEDROCK}"
+  dim "MC_BEDROCK_PORT=${MC_BEDROCK_PORT_ARG}"
+
+  if [ "$DRY_RUN" = 1 ]; then
+    warn "DRY-RUN: .env tidak diubah."
+    exit 0
+  fi
+
+  if [ "$MC_JAVA" = "$CURRENT_JAVA" ] && [ "$MC_BEDROCK" = "$CURRENT_BEDROCK" ] \
+     && [ "$MC_PORT_ARG" = "${CURRENT_PORT:-25565}" ] \
+     && [ "$MC_BEDROCK_PORT_ARG" = "${CURRENT_BPORT:-19132}" ]; then
+    ok "Tidak ada perubahan — .env dibiarkan apa adanya."
+    exit 0
+  fi
+
+  backup_env
+  env_insert_after MC_PORT "MC_BEDROCK_HOST=${MC_BEDROCK}"
+  env_insert_after MC_BEDROCK_HOST "MC_BEDROCK_PORT=${MC_BEDROCK_PORT_ARG}"
+  env_set \
+    "MC_HOST=${MC_JAVA}" \
+    "MC_PORT=${MC_PORT_ARG}" \
+    "MC_BEDROCK_HOST=${MC_BEDROCK}" \
+    "MC_BEDROCK_PORT=${MC_BEDROCK_PORT_ARG}"
+  ok "Alamat server tersimpan: Java ${MC_JAVA}:${MC_PORT_ARG} • Bedrock ${MC_BEDROCK}:${MC_BEDROCK_PORT_ARG}"
+
+  if [ "$DO_RESTART" -eq 1 ] && command -v pm2 >/dev/null 2>&1; then
+    pm2 restart "$PM2_APP" --update-env >/dev/null 2>&1 \
+      && ok "PM2 '$PM2_APP' direstart dengan env baru." \
+      || warn "Gagal restart PM2 — jalankan manual: pm2 restart $PM2_APP --update-env"
+  else
+    dim "Restart dilewati. Terapkan manual: pm2 restart $PM2_APP --update-env"
+  fi
+
+  dim "Uji tampilan di WhatsApp: kirim .server ke bot"
   exit 0
 fi
 
