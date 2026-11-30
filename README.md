@@ -523,6 +523,8 @@ bash scripts/enable-panel.sh --dry-run            # lihat rencana, tanpa menguba
 bash scripts/enable-panel.sh --no-restart         # hanya ubah .env, restart manual nanti
 ```
 
+> Bila port yang diminta sudah dipakai proses lain (mis. container Docker di port 3000), script mendeteksinya dan otomatis memindahkan panel ke port bebas berikutnya (3001, 3002, …) — jadi panel tidak lagi "terlihat aktif" padahal gagal bind.
+
 Setelah itu buka `http://<IP-VPS>:<port>` dari browser HP/laptop. Bila belum terbuka dari luar, izinkan port-nya:
 
 ```bash
@@ -530,6 +532,41 @@ sudo ufw allow 3000/tcp     # sesuaikan port
 ```
 
 > **Keamanan**: panel memakai HTTP biasa. Untuk akses dari internet, sebaiknya pasang HTTPS (domain + Caddy/Nginx reverse proxy) atau **Cloudflare Tunnel** (tanpa membuka port), lalu aktifkan 2FA di menu **Security**. Jangan pakai password yang sama dengan akun lain.
+
+### Pasang Domain + HTTPS untuk Cipi Panel (Caddy)
+
+Cipi Panel **tidak menyimpan nama domain** — ia hanya mendengarkan HTTP di port lokal. Nama domain diurus oleh reverse proxy (Caddy). Kalau DNS subdomain sudah menunjuk ke VPS tetapi Caddy belum punya blok untuk nama itu, browser gagal handshake dan muncul:
+
+```
+ERR_SSL_PROTOCOL_ERROR — bot.domainkamu.com sent an invalid response
+```
+
+Perbaikannya satu perintah (butuh Caddy terpasang, `sudo apt install -y caddy`):
+
+```bash
+bash scripts/enable-domain.sh bot.domainkamu.com
+# sama dengan: npm run panel:domain -- bot.domainkamu.com
+```
+
+Script ini otomatis:
+1. mencari port Cipi Panel yang benar-benar hidup (cek `/healthz`, bukan asal port 3000 — port itu bisa dipakai Docker),
+2. mem-backup Caddyfile ke `Caddyfile.bak-domain-<waktu>`,
+3. menambah blok `bot.domainkamu.com { reverse_proxy 127.0.0.1:<port-panel> }` (idempoten, tidak dobel),
+4. `caddy validate` + reload tanpa downtime; Caddyfile otomatis dipulihkan bila tidak valid,
+5. memverifikasi `https://bot.domainkamu.com/healthz` → `200`.
+
+Syarat di luar script: record DNS `A` untuk subdomain → IP VPS, dan port 80/443 terbuka (`sudo ufw allow 80,443/tcp`). Sertifikat HTTPS diterbitkan otomatis oleh Caddy (Let's Encrypt).
+
+Opsi lain:
+
+```bash
+bash scripts/enable-domain.sh bot.domainkamu.com --dry-run        # lihat blok Caddy, tanpa ubah file
+bash scripts/enable-domain.sh bot.domainkamu.com --port 8080      # paksa port panel
+bash scripts/enable-domain.sh bot.domainkamu.com --no-reload      # tulis blok saja
+bash scripts/enable-domain.sh bot.domainkamu.com --caddyfile /path/Caddyfile
+```
+
+Setelah domain hidup, port panel tidak perlu dibuka ke publik — tutup lagi bila sempat dibuka (`sudo ufw delete allow 3000/tcp`).
 
 ### Menjalankan Cipi Panel secara Manual
 ```bash
