@@ -304,7 +304,7 @@ Bila ada video tertentu yang tetap gagal (konten butuh login), isi `YTDLP_COOKIE
 Semua lewat satu script (backup otomatis, permission `600`, key selalu disamarkan saat ditampilkan):
 
 ```bash
-bash scripts/env-keys.sh clean     # hapus semua baris komentar (#) & baris kosong
+bash scripts/env-keys.sh clean     # hapus komentar (#), baris kosong, dan kunci ganda
 bash scripts/env-keys.sh edit      # edit .env pakai nano (Ctrl+O simpan, Ctrl+X keluar, Ctrl+W cari)
 bash scripts/env-keys.sh show      # lihat nilai penting, key jadi ptlc•••4a
 ```
@@ -353,6 +353,8 @@ bash scripts/env-keys.sh rcon --from-panel                     # baca server.pro
 - `--discover` membaca `server.properties` langsung dari **volume Wings** (`/var/lib/pterodactyl/volumes/*/server.properties`, bisa diarahkan lewat `PTERO_VOLUMES_DIR`) dan dari container Docker (`docker exec`), lalu mengecek apakah port RCON benar-benar menerima koneksi. Kalau server MC ada di node lain, script memberi dua pilihan: perbaiki Client API Key, atau alokasikan port RCON di panel.
 - `--test` melakukan login RCON sungguhan + command `list`; kalau gagal, pesannya menyebut penyebabnya (port tertutup, password salah, atau password kosong).
 - Nilai yang mengandung `#`, spasi, atau tanda kutip ditulis otomatis dalam tanda kutip agar tidak terpotong `dotenv`.
+
+**Kunci ganda** (`PTERO_PANEL_URL` muncul dua kali) berbahaya: `dotenv` memakai nilai **terakhir**, sedangkan mata manusia melihat yang **pertama**. `clean` merapikannya — nilai terakhir dipertahankan, duplikat dibuang. `show`/`ptero`/`mc`/`rcon` juga memperingatkan bila ada kunci ganda.
 
 Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` / `mc --dry-run` (lihat yang akan ditulis), `ptero --test` tanpa `--key` (menguji key yang sudah tersimpan).
 
