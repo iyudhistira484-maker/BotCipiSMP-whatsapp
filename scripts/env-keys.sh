@@ -1,0 +1,337 @@
+#!/usr/bin/env bash
+# ═══════════════════════════════════════════════════════════════════════
+#  env-keys.sh — kelola .env tanpa ribet: bersihkan komentar, ganti API key
+# ═══════════════════════════════════════════════════════════════════════
+#  Perintah:
+#    clean   Hapus semua baris komentar (#) & baris kosong dari .env
+#            supaya enak dibaca/diedit pakai nano. Otomatis backup dulu.
+#    ptero   Isi/ganti PTERO_PANEL_URL, PTERO_CLIENT_API_KEY, PTERO_SERVER_ID
+#            (bisa interaktif, bisa lewat flag, bisa langsung diuji)
+#    edit    Buka .env di nano (atau $EDITOR), permission 600
+#    show    Tampilkan nilai penting dengan API key disamarkan
+#
+#  Contoh:
+#    bash scripts/env-keys.sh clean
+#    bash scripts/env-keys.sh ptero --key ptlc_xxxx --server a1b2c3d4 --test
+#    bash scripts/env-keys.sh edit
+#    bash scripts/env-keys.sh show
+# ═══════════════════════════════════════════════════════════════════════
+set -euo pipefail
+
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT_DIR"
+ENV_FILE="$ROOT_DIR/.env"
+PM2_APP="cipismp-wa-bot"
+
+CMD="${1:-}"
+[ $# -gt 0 ] && shift || true
+
+PTERO_KEY=""
+PTERO_URL=""
+PTERO_SERVER=""
+DO_TEST=0
+DO_RESTART=1
+DRY_RUN=0
+
+bold() { printf '\033[1;35m%s\033[0m\n' "$*"; }
+ok() { printf '\033[1;32m✦ %s\033[0m\n' "$*"; }
+info() { printf '\033[1;36m• %s\033[0m\n' "$*"; }
+warn() { printf '\033[1;33m⚠ %s\033[0m\n' "$*"; }
+dim() { printf '\033[2m  %s\033[0m\n' "$*"; }
+die() { printf '\033[1;31m✖ %s\033[0m\n' "$*" >&2; exit 1; }
+
+usage() {
+  cat <<'TXT'
+Penggunaan: bash scripts/env-keys.sh <perintah> [opsi]
+
+Perintah:
+  clean            Hapus baris komentar (#) & baris kosong di .env (backup dulu)
+  ptero            Ganti URL / Client API Key / Server ID Pterodactyl
+  edit             Buka .env di nano (atau $EDITOR)
+  show             Tampilkan konfigurasi penting (API key disamarkan)
+
+Opsi perintah ptero:
+  --key <API_KEY>       Client API key dari panel (diawali ptlc_)
+  --url <PANEL_URL>     URL panel, contoh https://panel.domainkamu.com
+  --server <SERVER_ID>  Server ID (8 karakter, ada di URL panel/server/<id>)
+  --test                Uji koneksi + key baru ke panel (butuh internet)
+  --no-restart          Jangan restart PM2 setelah menyimpan
+  (tanpa flag = mode interaktif, key diketik tanpa terlihat)
+
+Opsi umum:
+  --dry-run        Tampilkan rencana tanpa mengubah file
+  -h, --help       Bantuan ini
+TXT
+}
+
+case "$CMD" in
+  -h|--help|help|"") usage; exit 0 ;;
+  clean|ptero|edit|show) ;;
+  *) usage; die "Perintah tidak dikenal: $CMD" ;;
+esac
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --key) PTERO_KEY="${2:-}"; shift 2 ;;
+    --url) PTERO_URL="${2:-}"; shift 2 ;;
+    --server) PTERO_SERVER="${2:-}"; shift 2 ;;
+    --test) DO_TEST=1; shift ;;
+    --no-restart) DO_RESTART=0; shift ;;
+    --dry-run) DRY_RUN=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    *) die "Opsi tidak dikenal: $1 (pakai --help)" ;;
+  esac
+done
+
+command -v node >/dev/null 2>&1 || die "Node.js tidak ditemukan."
+[ -f "$ENV_FILE" ] || die ".env tidak ditemukan di $ROOT_DIR (jalankan: bash install.sh)"
+
+SUDO=""
+[ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
+
+backup_env() {
+  local backup="${ENV_FILE}.bak-env-$(date +%Y%m%d-%H%M%S)-$$"
+  cp -p "$ENV_FILE" "$backup"
+  chmod 600 "$backup" 2>/dev/null || true
+  ok "Backup: $(basename "$backup")"
+}
+
+mask() {
+  node -e '
+    const v = String(process.argv[1] || "");
+    if (!v) process.stdout.write("(kosong)");
+    else if (v.length <= 8) process.stdout.write(v.slice(0, 2) + "•••" + v.slice(-1));
+    else process.stdout.write(v.slice(0, 4) + "•••" + v.slice(-2) + " (" + v.length + " karakter)");
+  ' "$1"
+}
+
+env_get() {
+  node -e '
+    const fs = require("fs");
+    const [file, key] = process.argv.slice(1);
+    const m = fs.readFileSync(file, "utf8").match(new RegExp("^" + key + "=(.*)$", "m"));
+    if (m) process.stdout.write(m[1].trim().replace(/^["\x27]|["\x27]$/g, ""));
+  ' "$ENV_FILE" "$1" 2>/dev/null || true
+}
+
+env_set() {
+  node - "$ENV_FILE" "$@" <<'NODE'
+const fs = require('fs');
+const [file, ...pairs] = process.argv.slice(2);
+let content = fs.readFileSync(file, 'utf8');
+for (const pair of pairs) {
+  const idx = pair.indexOf('=');
+  if (idx <= 0) continue;
+  const key = pair.slice(0, idx);
+  const value = pair.slice(idx + 1);
+  const re = new RegExp('^' + key + '=.*$', 'm');
+  if (re.test(content)) content = content.replace(re, () => `${key}=${value}`);
+  else content += `${content.endsWith('\n') ? '' : '\n'}${key}=${value}\n`;
+}
+fs.writeFileSync(file, content, { mode: 0o600 });
+NODE
+  chmod 600 "$ENV_FILE" 2>/dev/null || true
+}
+
+# ── clean: buang komentar & baris kosong ───────────────────────────────
+if [ "$CMD" = "clean" ]; then
+  bold "Bersihkan .env dari komentar"
+  BEFORE=$(grep -c "" "$ENV_FILE" || true)
+  AFTER=$(grep -cvE '^\s*(#|$)' "$ENV_FILE" || true)
+  info "Baris sekarang : $BEFORE"
+  info "Setelah bersih : $AFTER (tanpa komentar & baris kosong)"
+  if [ "$DRY_RUN" = 1 ]; then
+    warn "DRY-RUN: file tidak diubah."
+    exit 0
+  fi
+  REMOVED=$(node - "$ENV_FILE" check <<'NODE'
+const fs = require('fs');
+const file = process.argv[2];
+const mode = process.argv[3];
+const lines = fs.readFileSync(file, 'utf8').split('\n');
+const meaningful = lines.filter((line) => line.trim() !== '');
+const kept = meaningful.filter((line) => !/^\s*#/.test(line));
+const removed = meaningful.length - kept.length;
+if (mode === 'write' && removed > 0) {
+  fs.writeFileSync(file, kept.join('\n') + '\n', { mode: 0o600 });
+}
+process.stdout.write(String(removed));
+NODE
+)
+  if [ "${REMOVED:-0}" = "0" ]; then
+    ok ".env sudah bersih (tanpa komentar) — tidak ada yang diubah."
+    exit 0
+  fi
+  backup_env
+  node - "$ENV_FILE" write <<'NODE'
+const fs = require('fs');
+const file = process.argv[2];
+const lines = fs.readFileSync(file, 'utf8').split('\n');
+const kept = lines
+  .filter((line) => line.trim() !== '')
+  .filter((line) => !/^\s*#/.test(line));
+fs.writeFileSync(file, kept.join('\n') + '\n', { mode: 0o600 });
+NODE
+  chmod 600 "$ENV_FILE" 2>/dev/null || true
+  ok ".env bersih: $AFTER baris, siap diedit pakai nano."
+  dim "Edit: bash scripts/env-keys.sh edit"
+  exit 0
+fi
+
+# ── edit: buka nano ────────────────────────────────────────────────────
+if [ "$CMD" = "edit" ]; then
+  EDITOR_CMD="${EDITOR:-nano}"
+  command -v "$EDITOR_CMD" >/dev/null 2>&1 || die "$EDITOR_CMD tidak terpasang. Pasang: sudo apt install -y nano"
+  chmod 600 "$ENV_FILE" 2>/dev/null || true
+  bold "Edit .env dengan $EDITOR_CMD"
+  dim "Simpan: Ctrl+O lalu Enter   |   Keluar: Ctrl+X"
+  dim "Cari nilai: Ctrl+W lalu ketik PTERO_CLIENT_API_KEY"
+  exec "$EDITOR_CMD" "$ENV_FILE"
+fi
+
+# ── show: ringkasan (key disamarkan) ──────────────────────────────────
+if [ "$CMD" = "show" ]; then
+  bold "Konfigurasi .env (rahasia disamarkan)"
+  printf '  %-24s %s\n' "PTERO_PANEL_URL" "$(env_get PTERO_PANEL_URL)"
+  printf '  %-24s %s\n' "PTERO_CLIENT_API_KEY" "$(mask "$(env_get PTERO_CLIENT_API_KEY)")"
+  printf '  %-24s %s\n' "PTERO_SERVER_ID" "$(env_get PTERO_SERVER_ID)"
+  printf '  %-24s %s\n' "RCON_PASSWORD" "$(mask "$(env_get RCON_PASSWORD)")"
+  printf '  %-24s %s\n' "DOWNLOAD_QUALITY" "$(env_get DOWNLOAD_QUALITY)"
+  printf '  %-24s %s\n' "TIKTOK_API_KEY" "$(mask "$(env_get TIKTOK_API_KEY)")"
+  printf '  %-24s %s\n' "IG_API_KEY" "$(mask "$(env_get IG_API_KEY)")"
+  printf '  %-24s %s\n' "PANEL_PORT" "$(env_get PANEL_PORT)"
+  exit 0
+fi
+
+# ── ptero: ganti kredensial Pterodactyl ───────────────────────────────
+bold "Ganti kredensial Pterodactyl"
+CURRENT_URL="$(env_get PTERO_PANEL_URL)"
+CURRENT_SERVER="$(env_get PTERO_SERVER_ID)"
+info "URL panel sekarang    : ${CURRENT_URL:-(kosong)}"
+info "Server ID sekarang    : ${CURRENT_SERVER:-(kosong)}"
+info "Client key sekarang   : $(mask "$(env_get PTERO_CLIENT_API_KEY)")"
+
+CURRENT_KEY="$(env_get PTERO_CLIENT_API_KEY)"
+[ -n "$PTERO_URL" ] || PTERO_URL="$CURRENT_URL"
+[ -n "$PTERO_SERVER" ] || PTERO_SERVER="$CURRENT_SERVER"
+[ -n "$PTERO_KEY" ] || PTERO_KEY="$CURRENT_KEY"
+
+# Mode interaktif (ada terminal): tawarkan nilai sekarang sebagai default.
+# Tanpa terminal (mis. dijalankan dari skrip/CI): pakai flag atau nilai tersimpan.
+if [ -t 0 ]; then
+  printf 'URL panel [%s]: ' "${PTERO_URL:-https://panel.domainkamu.com}"
+  read -r INPUT_URL || true
+  [ -n "${INPUT_URL:-}" ] && PTERO_URL="${INPUT_URL%/}"
+
+  printf 'Server ID [%s]: ' "${PTERO_SERVER:-8 karakter dari URL panel/server/<id>}"
+  read -r INPUT_SERVER || true
+  [ -n "${INPUT_SERVER:-}" ] && PTERO_SERVER="$INPUT_SERVER"
+
+  printf 'Client API Key baru (kosongkan untuk memakai yang tersimpan): '
+  if ! read -rs INPUT_KEY; then INPUT_KEY=""; fi
+  printf '\n'
+  [ -n "${INPUT_KEY:-}" ] && PTERO_KEY="$INPUT_KEY"
+fi
+
+[ -n "$PTERO_KEY" ] || die "Client API Key kosong — tidak ada yang diubah."
+PTERO_URL="${PTERO_URL%/}"
+printf '%s' "$PTERO_URL" | grep -qE '^https?://[^/]+' || die "URL panel tidak valid: '$PTERO_URL'"
+if printf '%s' "$PTERO_KEY" | grep -qE '^ptla_'; then
+  die "Itu Application API Key (ptla_). Yang dibutuhkan CLIENT API Key (ptlc_) dari Account → API Credentials."
+fi
+printf '%s' "$PTERO_KEY" | grep -qE '^ptlc_' || warn "Key tidak diawali 'ptlc_' — pastikan ini Client API Key (bukan Application key)."
+printf '%s' "$PTERO_SERVER" | grep -qE '^[A-Za-z0-9-]{4,16}$' || die "Server ID tidak valid: '$PTERO_SERVER'"
+
+echo
+info "Akan disimpan:"
+dim "PTERO_PANEL_URL=${PTERO_URL}"
+dim "PTERO_CLIENT_API_KEY=$(mask "$PTERO_KEY")"
+dim "PTERO_SERVER_ID=${PTERO_SERVER}"
+
+if [ "$DRY_RUN" = 1 ]; then
+  warn "DRY-RUN: .env tidak diubah."
+  exit 0
+fi
+
+CHANGED=1
+if [ "$PTERO_URL" = "$CURRENT_URL" ] && [ "$PTERO_KEY" = "$CURRENT_KEY" ] && [ "$PTERO_SERVER" = "$CURRENT_SERVER" ]; then
+  CHANGED=0
+  info "Tidak ada perubahan nilai — .env dibiarkan apa adanya."
+fi
+
+if [ "$CHANGED" -eq 1 ]; then
+  backup_env
+  env_set \
+    "PTERO_PANEL_URL=${PTERO_URL}" \
+    "PTERO_CLIENT_API_KEY=${PTERO_KEY}" \
+    "PTERO_SERVER_ID=${PTERO_SERVER}"
+  ok "Kredensial Pterodactyl tersimpan di .env (permission 600)."
+fi
+
+if [ "$DO_TEST" -eq 1 ]; then
+  bold "Uji key baru ke panel"
+  if node - <<'NODE'
+const ptero = require('./lib/ptero');
+(async () => {
+  if (!ptero.isPteroConfigured()) {
+    console.error('Konfigurasi belum lengkap (URL/key/server ID).');
+    process.exit(2);
+  }
+  const t0 = Date.now();
+  const res = await ptero.getServerResources();
+  const attrs = res?.attributes || {};
+  const state = attrs.current_state || attrs.state || 'unknown';
+  const cpu = attrs.resources?.cpu_absolute;
+  console.log(`  ✓ Terhubung dalam ${Date.now() - t0} ms`);
+  console.log(`  ✓ Status server : ${state}`);
+  if (cpu !== undefined) console.log(`  ✓ CPU saat ini  : ${cpu}%`);
+  if (attrs.resources?.memory_bytes !== undefined) {
+    console.log(`  ✓ Memori        : ${Math.round(attrs.resources.memory_bytes / 1048576)} MB`);
+  }
+  process.exit(0);
+})().catch((err) => {
+  const msg = String(err.message || err);
+  console.error(`  ✗ ${msg.slice(0, 200)}`);
+  if (/401|403/i.test(msg)) {
+    console.error('    Key ditolak panel. Pastikan memakai CLIENT API Key (ptlc_), bukan Application key (ptla_).');
+  } else if (/ENOTFOUND|EAI_AGAIN|fetch failed/i.test(msg)) {
+    console.error('    Panel tidak bisa dihubungi. Cek PTERO_PANEL_URL dan koneksi VPS.');
+  } else if (/404/i.test(msg)) {
+    console.error('    Server ID tidak ditemukan di panel. Cek PTERO_SERVER_ID.');
+  } else if (/timeout|ETIMEDOUT|AbortError/i.test(msg)) {
+    console.error('    Koneksi terlalu lama. Coba lagi atau cek firewall VPS.');
+  }
+  process.exit(1);
+});
+NODE
+  then
+    ok "Key Pterodactyl VALID dan panel bisa diakses."
+  else
+    warn "Uji gagal. Perbaiki sesuai petunjuk di atas, lalu ulangi:"
+    dim "bash scripts/env-keys.sh ptero --test"
+  fi
+else
+  info "Lewati uji koneksi (tambahkan --test untuk memeriksa key)."
+fi
+
+if [ "$CHANGED" -eq 0 ]; then
+  dim "Restart tidak perlu karena tidak ada nilai yang berubah."
+elif [ "$DO_RESTART" -eq 1 ] && command -v pm2 >/dev/null 2>&1; then
+  if pm2 describe "$PM2_APP" >/dev/null 2>&1; then
+    pm2 restart "$PM2_APP" --update-env >/dev/null 2>&1 \
+      && ok "PM2 '$PM2_APP' direstart dengan kredensial baru." \
+      || warn "PM2 gagal direstart. Jalankan: pm2 restart $PM2_APP --update-env"
+  else
+    warn "Proses PM2 '$PM2_APP' tidak ditemukan."
+  fi
+else
+  [ "$DO_RESTART" -eq 0 ] && dim "Restart dilewati (--no-restart). Terapkan manual: pm2 restart $PM2_APP --update-env"
+fi
+
+cat <<TXT
+
+Langkah cepat cek manual:
+  bash scripts/env-keys.sh show                 # lihat key tersamarkan
+  bash scripts/env-keys.sh ptero --test         # uji ulang koneksi panel
+  Kirim .console list ke bot (Owner)             # uji command Minecraft
+TXT

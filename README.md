@@ -299,6 +299,34 @@ npm run verify:downloader
 
 Bila ada video tertentu yang tetap gagal (konten butuh login), isi `YTDLP_COOKIES_FILE=/root/cookies.txt` dengan file cookies format Netscape (dari ekstensi browser "Get cookies.txt").
 
+#### `.env` bersih tanpa komentar & ganti API key Pterodactyl
+
+Semua lewat satu script (backup otomatis, permission `600`, key selalu disamarkan saat ditampilkan):
+
+```bash
+bash scripts/env-keys.sh clean     # hapus semua baris komentar (#) & baris kosong
+bash scripts/env-keys.sh edit      # edit .env pakai nano (Ctrl+O simpan, Ctrl+X keluar, Ctrl+W cari)
+bash scripts/env-keys.sh show      # lihat nilai penting, key jadi ptlc•••4a
+```
+
+Ganti kredensial Pterodactyl (Client API Key, bukan Application key):
+
+```bash
+# interaktif — ditanya URL, Server ID, lalu key (ketikan tidak terlihat)
+bash scripts/env-keys.sh ptero
+
+# langsung + uji koneksi ke panel
+bash scripts/env-keys.sh ptero --key ptlc_xxxxxxxx --server 3f1c9a7b --test
+```
+
+- `PTERO_PANEL_URL` → alamat panel, contoh `https://panel.cipismp.my.id` (tanpa garis miring di akhir).
+- `PTERO_CLIENT_API_KEY` → panel **Account → API Credentials → Create** (diawali `ptlc_`; `ptla_` ditolak karena itu Application key).
+- `PTERO_SERVER_ID` → 8 karakter pada URL panel `.../server/3f1c9a7b`.
+- `--test` memanggil `getServerResources()`: menampilkan status server, CPU, dan RAM; kalau gagal, pesan errornya menjelaskan penyebab (401/403 = key salah jenis, 404 = Server ID salah, DNS = URL/ jaringan).
+- Setelah tersimpan, PM2 `cipismp-wa-bot` direstart `--update-env` (lewati dengan `--no-restart`).
+
+Opsi lain: `clean --dry-run` (hitung saja), `ptero --dry-run` (lihat yang akan ditulis), `ptero --test` tanpa `--key` (menguji key yang sudah tersimpan).
+
 ### C. Webhook & Bot Discord 2 Arah (`.bcdc`, `.bcall`, Bridge)
 1. Buka **Server Settings > Integrations > Webhooks > New Webhook** di server Discord kamu.
 2. Pilih channel pengumuman, klik **Copy Webhook URL**, lalu tempel ke `DISCORD_WEBHOOK_URL=` di `.env`. Pengumuman akan dikirim otomatis sebagai **Embed Pink (`#FF5C97`)** lengkap dengan thumbnail maskot anime lokal (`assets/mascot.png`) serta proteksi anti-`@everyone`/`@here`.

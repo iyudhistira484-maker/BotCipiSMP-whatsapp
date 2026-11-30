@@ -24,6 +24,7 @@
     "verify:owner": "node scripts/verify-owner-sanctions.js",
     "verify:downloader": "node scripts/verify-downloader.js",
     "setup:downloader": "bash scripts/setup-downloader.sh",
+    "env:keys": "bash scripts/env-keys.sh",
     "test": "node scripts/smoke-test.js && node scripts/e2e-full-test.js && node scripts/panel-test.js",
     "panel:enable": "bash scripts/enable-panel.sh",
     "panel:domain": "bash scripts/enable-domain.sh",
