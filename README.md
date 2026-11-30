@@ -77,8 +77,8 @@ nano .env
 | `USE_BUTTONS` | `true` | `true` untuk tombol interaktif, `false` untuk mode kartu + teks biasa |
 | `DRY_RUN` | `false` | `true` untuk mode simulasi aman (broadcast/bridge/kontrol server tidak benar-benar dikirim) |
 | `TZ` | `Asia/Jakarta` | Zona waktu wajib WIB untuk ucapan waktu, jadwal backup, & reset limit 00:00 WIB |
-| `GROUP_WHITELIST_ENABLED` | `false` | Status awal mode whitelist grup (bisa diubah kapan saja lewat `.grouplist on` / `.grouplist off`) |
-| `GROUP_WHITELIST` | `120363xxx@g.us,120363yyy@g.us` | Seed grup yang diizinkan (dipisah koma). Hanya dipakai saat tabel whitelist masih kosong |
+| `GROUP_WHITELIST_ENABLED` | `false` | Status awal mode whitelist grup. Berlaku sampai Owner memakai `.grouplist on` / `.grouplist off` (pilihan Owner disimpan di DB dan menang atas `.env`) |
+| `GROUP_WHITELIST` | `120363xxx@g.us,120363yyy@g.us` | Seed grup yang diizinkan (dipisah koma). Diisi **sekali** saat instalasi; grup lama bergaya `628xxx-123456@g.us` juga diterima |
 
 > **Keamanan**: Jangan pernah membagikan atau meng-commit file `.env`. Logger bawaan (`lib/logger.js`) juga otomatis menyensor seluruh token/API key agar tidak pernah bocor di konsol maupun `logs/error.log`.
 
@@ -635,9 +635,9 @@ Alias: `.gwl`, `.wg`, `.grupwhitelist`, `.whitelistgrup`.
 1. **Chat pribadi (DM) tidak dibatasi** — member tetap bisa `.menu` lewat japri walau mode whitelist aktif.
 2. **Owner tidak bisa terjebak**: perintah pengelolaan (`.grouplist …`) tetap dijalankan owner walau dikirim dari grup yang belum terdaftar, jadi grup baru bisa didaftarkan langsung dari grup itu.
 3. **Daftar disimpan di SQLite** tabel `group_whitelist` (`jid`, `name`, `note`, `added_by`, `added_at`, `updated_at`), status ON/OFF di tabel `settings` kunci `group_whitelist_enabled`. Semua perubahan masuk audit log kategori `group_whitelist` (`.audit`).
-4. **Seed dari `.env`**: isi `GROUP_WHITELIST=120363xxx@g.us,120363yyy@g.us` lalu restart. Seed hanya mengisi saat tabel masih kosong, jadi tidak menimpa pengelolaan manual. Status awal bisa diatur lewat `GROUP_WHITELIST_ENABLED=true`.
+4. **Seed dari `.env`**: isi `GROUP_WHITELIST=120363xxx@g.us,120363yyy@g.us` lalu restart. Seed dijalankan **sekali** saat pertama kali (ditandai setting `group_whitelist_seeded`), jadi kalau daftar sengaja dikosongkan, restart tidak mengisinya lagi. Status awal bisa diatur lewat `GROUP_WHITELIST_ENABLED=true` — nilai ini dipakai sampai Owner menekan `.grouplist on`/`off` pertama kali, setelah itu pilihan Owner yang menang.
 5. **Beda dengan `.whitelist`**: `.whitelist` = sinkronisasi whitelist **Minecraft** (akun yang boleh join server), sedangkan `.grouplist` = gerbang **grup WhatsApp** yang boleh memakai bot. Keduanya berdiri sendiri.
-6. **Uji tanpa WhatsApp**: `npm run verify:whitelist` (31 pemeriksaan normalisasi JID, CRUD, toggle, aturan gate, & seed).
+6. **Uji tanpa WhatsApp**: `npm run verify:whitelist` (42 pemeriksaan: normalisasi JID termasuk format grup lama, CRUD, toggle, prioritas `.env` vs Owner, seed sekali, gate asli di `index.js`, dan bukti bot benar-benar bisu di grup tak terdaftar).
 
 Cara cepat mengambil ID grup: kirim `.grouplist add` dari grup tersebut (ID otomatis terdaftar dan tertulis di balasan), atau salin angka dari tautan undangan grup lalu tambahkan `@g.us`.
 

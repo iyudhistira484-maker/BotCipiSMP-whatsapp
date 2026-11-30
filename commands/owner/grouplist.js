@@ -196,6 +196,9 @@ module.exports = {
 
       const entry = getEntry(jid);
       const removal = removeGroup(jid);
+      if (!removal.ok) {
+        return reply(formatError('Gagal Mencabut', [`Database belum siap (${removal.reason}).`]));
+      }
       if (!removal.removed) {
         return reply(
           formatWarning('Tidak Terdaftar', [`Grup ${mono(jid)} memang tidak ada di whitelist.`])
@@ -221,8 +224,9 @@ module.exports = {
 
     // ── list ──────────────────────────────────────────────────
     if (sub === 'list' || sub === 'daftar' || sub === 'ls') {
-      const rows = listGroups();
-      if (rows.length === 0) {
+      const total = countGroups();
+      const rows = total > 0 ? listGroups(total) : [];
+      if (total === 0) {
         return reply(
           renderBox(
             '📋 ᴅᴀꜰᴛᴀʀ ɢʀᴜᴘ ᴅɪɪᴢɪɴᴋᴀɴ',
@@ -238,14 +242,14 @@ module.exports = {
 
       const lines = [
         `✦ Mode : ${isEnabled() ? 'AKTIF' : 'MATI'}`,
-        `✦ Total : ${rows.length} grup`,
+        `✦ Total : ${total} grup`,
         '',
       ];
       rows.slice(0, 30).forEach((g, idx) => {
         const label = g.name ? `${keep(g.name)} ` : '';
         lines.push(`❖ ${idx + 1}. ${label}${mono(g.jid)}`);
       });
-      if (rows.length > 30) lines.push('', `◦ ...dan ${rows.length - 30} grup lainnya.`);
+      if (total > 30) lines.push('', `◦ ...dan ${total - 30} grup lainnya.`);
       lines.push('', `◦ Cabut: ${mono(`${p}grouplist remove <id>@g.us`)}`);
 
       return reply(

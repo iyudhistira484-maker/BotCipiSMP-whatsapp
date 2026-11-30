@@ -55,7 +55,9 @@ function eq(actual, expected, label) {
   await db.initDatabase();
   const GROUP_A = '120363000000000123@g.us';
   const GROUP_B = '120363000000000456@g.us';
-  const OWNER = '628111222333@s.whatsapp.net';
+  // Pakai nomor Owner yang benar-benar terdaftar di .env/config agar uji integrasi valid.
+  const OWNER_PHONE = (config.ownerNumbers && config.ownerNumbers[0]) || '628111222333';
+  const OWNER = `${OWNER_PHONE}@s.whatsapp.net`;
 
   console.log('\u001b[1;35mWhitelist Grup — verifikasi\u001b[0m');
 
@@ -66,6 +68,12 @@ function eq(actual, expected, label) {
   check('Spasi di sekitar JID dipangkas', () =>
     eq(wl.normalizeGroupJid(`  ${GROUP_A}  `), GROUP_A, 'jid'));
   check('Format ngawur ditolak', () => eq(wl.normalizeGroupJid('grup-keren'), null, 'jid'));
+  check('JID grup gaya lama (ber-tanda hubung) diterima', () =>
+    eq(wl.normalizeGroupJid('6281234567890-1587654321@g.us'), '6281234567890-1587654321@g.us', 'jid'));
+  check('JID gaya lama tanpa @g.us tetap dinormalkan', () =>
+    eq(wl.normalizeGroupJid('6281234567890-1587654321'), '6281234567890-1587654321@g.us', 'jid'));
+  check('JID dengan huruf tetap ditolak', () =>
+    eq(wl.normalizeGroupJid('120363abc@g.us'), null, 'jid'));
   check('String kosong ditolak', () => eq(wl.normalizeGroupJid(''), null, 'jid'));
 
   // 2. Mode awal & tabel
@@ -214,9 +222,139 @@ function eq(actual, expected, label) {
     eq(wl.countGroups(), 2, 'count tetap');
   });
 
+  check('Seed hanya sekali: daftar dikosongkan Owner tidak diisi ulang saat restart', () => {
+    for (const row of wl.listGroups(500)) wl.removeGroup(row.jid);
+    eq(wl.countGroups(), 0, 'count setelah dikosongkan');
+    eq(wl.seedFromConfig(), 0, 'tidak seed ulang');
+    eq(wl.countGroups(), 0, 'tetap kosong');
+  });
+
+  // 8. Prioritas GROUP_WHITELIST_ENABLED vs pilihan Owner
+  const resetEnabledRow = () => db.getDb().run('DELETE FROM settings WHERE key = ?', [wl.ENABLED_KEY]);
+  check('GROUP_WHITELIST_ENABLED=true dihormati selama setting belum disentuh', () => {
+    resetEnabledRow();
+    config.groupWhitelist.enabled = true;
+    eq(wl.isEnabled(), true, 'enabled dari .env');
+    eq(
+      wl.shouldIgnoreGroup({ isGroup: true, chatJid: GROUP_B, body: '.menu' }),
+      true,
+      'grup tak terdaftar diabaikan'
+    );
+  });
+
+  check('Pilihan Owner (.grouplist off) menang atas .env', () => {
+    wl.setEnabled(false, OWNER);
+    eq(wl.isEnabled(), false, 'enabled');
+    eq(
+      wl.shouldIgnoreGroup({ isGroup: true, chatJid: GROUP_B, body: '.menu' }),
+      false,
+      'grup kembali dilayani'
+    );
+  });
+
+  check('Setting ON dari Owner tetap menang walau .env false', () => {
+    config.groupWhitelist.enabled = false;
+    wl.setEnabled(true, OWNER);
+    eq(wl.isEnabled(), true, 'enabled');
+    wl.setEnabled(false, OWNER);
+    eq(wl.isEnabled(), false, 'kembali mati');
+  });
+
+  // 9. Skala daftar: limit besar harus mengembalikan seluruh baris
+  check('listGroups(limit) mengembalikan semua baris saat limit dinaikkan', () => {
+    for (let i = 0; i < 60; i += 1) wl.addGroup(`1203630000000${10000 + i}`);
+    eq(wl.countGroups(), 60, 'count');
+    eq(wl.listGroups(wl.countGroups()).length, 60, 'baris terbaca');
+    for (const row of wl.listGroups(500)) wl.removeGroup(row.jid);
+  });
+
+  // 10. Integrasi nyata: gate di index.js (bukan hanya logika modul)
+  const { handleIncomingMessage, loadCommands } = require('../index');
+  loadCommands();
+
+  const makeSock = () => {
+    const sent = [];
+    const sock = {
+      user: { id: '6281112223330:4@s.whatsapp.net', name: 'CipiSMP Bot' },
+      sent,
+      async sendMessage(jid, content) {
+        sent.push({ jid, content });
+        return { key: { id: `SENT-${sent.length}` } };
+      },
+      async groupMetadata() {
+        return { id: GROUP_B, subject: 'Grup Uji', participants: [] };
+      },
+      async onWhatsApp() {
+        return [];
+      },
+      async updateMediaMessage() {
+        return null;
+      },
+      ev: { on() {} },
+    };
+    return sock;
+  };
+
+  const buildMsg = ({ jid, sender, text }) => ({
+    key: { remoteJid: jid, participant: jid.endsWith('@g.us') ? sender : undefined, fromMe: false, id: `IN-${Date.now()}` },
+    pushName: 'Warga Uji',
+    message: { extendedTextMessage: { text } },
+  });
+
+  await (async () => {
+    try {
+      config.groupWhitelist.enabled = false;
+      wl.setEnabled(true, OWNER);
+      const sock = makeSock();
+      await handleIncomingMessage(sock, buildMsg({ jid: GROUP_B, sender: OWNER, text: '.menu' }));
+      eq(sock.sent.length, 0, 'tidak ada balasan/reaksi dari grup tak terdaftar');
+      pass += 1;
+      console.log('\u001b[1;32m  ✓\u001b[0m Integrasi: mode ON + grup tak terdaftar → bot benar-benar bisu');
+    } catch (err) {
+      fail += 1;
+      console.error(`\u001b[1;31m  ✗\u001b[0m Integrasi: mode ON + grup tak terdaftar → bot benar-benar bisu — ${err.message}`);
+    }
+  })();
+
+  await (async () => {
+    try {
+      const sock = makeSock();
+      await handleIncomingMessage(sock, buildMsg({ jid: OWNER, sender: OWNER, text: '.grouplist' }));
+      const texts = sock.sent.filter((m) => m.content && m.content.text);
+      eq(texts.length, 1, 'balasan DM owner');
+      const body = String(texts[0].content.text || '');
+      if (!body.includes('grouplist')) throw new Error('balasan bukan status whitelist');
+      pass += 1;
+      console.log('\u001b[1;32m  ✓\u001b[0m Integrasi: DM owner tetap dilayani walau mode ON');
+    } catch (err) {
+      fail += 1;
+      console.error(`\u001b[1;31m  ✗\u001b[0m Integrasi: DM owner tetap dilayani walau mode ON — ${err.message}`);
+    }
+  })();
+
+  await (async () => {
+    try {
+      const sock = makeSock();
+      await handleIncomingMessage(
+        sock,
+        buildMsg({ jid: GROUP_B, sender: OWNER, text: '.grouplist add' })
+      );
+      const texts = sock.sent.filter((m) => m.content && m.content.text);
+      eq(texts.length, 1, 'owner tetap bisa mengelola');
+      eq(wl.isWhitelisted(GROUP_B), true, 'grup langsung terdaftar');
+      pass += 1;
+      console.log('\u001b[1;32m  ✓\u001b[0m Integrasi: owner .grouplist add dari grup tak terdaftar tetap jalan');
+    } catch (err) {
+      fail += 1;
+      console.error(`\u001b[1;31m  ✗\u001b[0m Integrasi: owner .grouplist add dari grup tak terdaftar tetap jalan — ${err.message}`);
+    }
+  })();
+
+  wl.setEnabled(false, OWNER);
+
   db.closeDatabase();
   try {
-    fs.rmSync(path.dirname(process.env.DB_FILE), { recursive: true, force: true });
+    fs.rmSync(TMP_DIR, { recursive: true, force: true });
   } catch {
     /* abaikan */
   }
