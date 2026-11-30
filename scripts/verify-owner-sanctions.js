@@ -240,7 +240,7 @@ const SENSITIVE_NAMES = [
 
   const warnMod = require('../lib/warn');
   const antitoxic = require('../lib/antitoxic');
-  const { detectDisallowedLink, detectSpamBurst } = require('../lib/group-guard');
+  const { detectDisallowedLink, detectSpamBurst, punishSpamViolation } = require('../lib/group-guard');
   const { ensureUser } = require('../lib/database');
 
   const gWarn = '120363000090001@g.us';
@@ -423,6 +423,92 @@ const SENSITIVE_NAMES = [
     const allowed = await detectDisallowedLink(null, gLink, `cek ${officialUrl}`, false, { scamScan: false });
     assert.strictEqual(allowed, null, 'tautan resmi komunitas malah diblokir');
     return `tautan luar → ${blocked.type}; tautan resmi (${officialUrl}) lolos`;
+  });
+
+  await check('Anti-SPAM: hapus pesan + masuk sistem warn → MUTE di ambang', async () => {
+    const g = '120363000090021@g.us';
+    const t = '628900000021@s.whatsapp.net';
+    ensureUser(t, 'Spammer Uji');
+    let deleted = 0;
+    const notices = [];
+    const sock = {
+      sendMessage: async (jid, payload) => {
+        if (payload.delete) deleted += 1;
+        else notices.push(String(payload.text || ''));
+      },
+    };
+
+    const r1 = await punishSpamViolation({
+      sock, msg: { key: { id: 'm1' } }, chatJid: g, senderJid: t,
+      reason: 'burst_flood', isBotAdmin: true, debounce: false,
+    });
+    assert.strictEqual(r1.deleted, true, 'pesan spam tidak dihapus');
+    assert.strictEqual(r1.warned, true, 'pelanggaran spam tidak dicatat sebagai warn');
+    assert.strictEqual(r1.count, 1, `hitungan warn awal = ${r1.count}`);
+
+    for (let i = 2; i < config.warn.muteThreshold; i += 1) {
+      await punishSpamViolation({
+        sock, msg: { key: { id: `m${i}` } }, chatJid: g, senderJid: t,
+        reason: 'burst_flood', isBotAdmin: true, debounce: false,
+      });
+    }
+    const last = await punishSpamViolation({
+      sock, msg: { key: { id: 'mlast' } }, chatJid: g, senderJid: t,
+      reason: 'duplicate_flood', isBotAdmin: true, debounce: false,
+    });
+    assert.strictEqual(last.count, config.warn.muteThreshold, `warn = ${last.count}, seharusnya ${config.warn.muteThreshold}`);
+    assert.strictEqual(last.action, 'mute', `action = ${last.action}, seharusnya mute`);
+    assert(warnMod.isMuted(g, t), 'spammer tidak ter-mute setelah ambang tercapai');
+    assert(notices.some((n) => /dibisukan/i.test(n)), 'notifikasi mute tidak dikirim');
+    assert.strictEqual(deleted, config.warn.muteThreshold, `pesan dihapus ${deleted}x`);
+    warnMod.clearWarnings({ groupJid: g, targetJid: t });
+    return `${deleted} pesan dihapus, warn ${last.count}/${config.warn.muteThreshold} → mute, notifikasi terkirim`;
+  });
+
+  await check('Anti-SPAM: debounce — 2 spam dalam jeda hanya 1 warn', async () => {
+    const g = '120363000090022@g.us';
+    const t = '628900000022@s.whatsapp.net';
+    ensureUser(t, 'Spammer Debounce');
+    let deleted = 0;
+    const sock = { sendMessage: async (jid, payload) => { if (payload.delete) deleted += 1; } };
+    const first = await punishSpamViolation({
+      sock, msg: { key: { id: 'd1' } }, chatJid: g, senderJid: t,
+      reason: 'burst_flood', isBotAdmin: true,
+    });
+    const second = await punishSpamViolation({
+      sock, msg: { key: { id: 'd2' } }, chatJid: g, senderJid: t,
+      reason: 'burst_flood', isBotAdmin: true,
+    });
+    assert.strictEqual(first.warned, true);
+    assert.strictEqual(second.warned, false, 'warn ditambah lagi dalam jendela jeda');
+    assert.strictEqual(second.debounced, true, 'penanda debounce tidak diset');
+    assert.strictEqual(second.count, 1, `warn = ${second.count}, seharusnya tetap 1`);
+    assert.strictEqual(deleted, 2, 'pesan kedua tetap harus dihapus walau warn di-debounce');
+    warnMod.clearWarnings({ groupJid: g, targetJid: t });
+    return '1 warn untuk 2 pesan, keduanya tetap dihapus';
+  });
+
+  await check('Anti-SPAM: ANTISPAM_WARN=false → hapus pesan tanpa menambah warn', async () => {
+    const g = '120363000090023@g.us';
+    const t = '628900000023@s.whatsapp.net';
+    ensureUser(t, 'Spammer Tanpa Warn');
+    const original = config.moderation.antispamWarn;
+    let deleted = 0;
+    const sock = { sendMessage: async (jid, payload) => { if (payload.delete) deleted += 1; } };
+    try {
+      config.moderation.antispamWarn = false;
+      const res = await punishSpamViolation({
+        sock, msg: { key: { id: 'x1' } }, chatJid: g, senderJid: t,
+        reason: 'burst_flood', isBotAdmin: true, debounce: false,
+      });
+      assert.strictEqual(res.deleted, true);
+      assert.strictEqual(res.warned, false, 'warn tetap ditambah padahal ANTISPAM_WARN=false');
+      assert.strictEqual(warnMod.getActiveWarningCount(g, t), 0);
+      return 'mode hapus-saja berfungsi (tanpa mute/kick)';
+    } finally {
+      config.moderation.antispamWarn = original;
+      warnMod.clearWarnings({ groupJid: g, targetJid: t });
+    }
   });
 
   await check('Antispam: banjir pesan & pesan identik beruntun terdeteksi', () => {

@@ -321,6 +321,11 @@ Atur di `.env`:
 | `RAID_JOIN_THRESHOLD` | `8` | Jumlah join pemicu anti-raid |
 | `RAID_WINDOW_SEC` | `90` | Jendela waktu penghitungan join |
 | `RAID_AUTO_KICK` | `false` | `true` = keluarkan otomatis peserta raid |
+| `SPAM_WINDOW_MS` | `6000` | Jendela waktu hitung banjir pesan (ms) |
+| `SPAM_MAX_MESSAGES` | `10` | Maks pesan non-command dalam jendela sebelum dianggap spam |
+| `SPAM_DUPLICATE_MAX` | `5` | Maks pesan panjang identik beruntun |
+| `WARN_COOLDOWN_MS` | `15000` | Jeda minimal antar-warn untuk pelaku yang sama (anti warn-spam) |
+| `ANTISPAM_WARN` | `true` | `true` = pelanggaran spam masuk sistem warn (ikut mute/kick). `false` = hanya hapus pesan |
 | `FAQ_ENABLED` | `true` | Auto-responder FAQ grup |
 | `FAQ_COOLDOWN_MS` | `60000` | Jeda minimal balasan FAQ per user per grup |
 | `VOUCHER_ENABLED` | `true` | Izinkan penukaran voucher |
@@ -334,16 +339,17 @@ Atur di `.env`:
 | `BACKUP_CLOUD_REMOTE` | *(kosong)* | Contoh: `gdrive:CipiSMP-Backup` |
 | `RCLONE_BIN` | `rclone` | Path binary rclone di VPS |
 
-1. **Warn bertingkat + auto-mute**: `.warn @member alasan` mencatat peringatan; saat ambang tercapai member otomatis di-mute dan **semua pesannya dihapus bot** (admin & Owner kebal). `.warnlist` melihat daftar, `.unwarn` mencabut. Warn kedaluwarsa otomatis & dibersihkan tiap 6 jam.
-2. **Anti-raid join guard**: bila ≥8 akun masuk dalam 90 detik, bot mencatat insiden, mengirim alert ke Owner, dan (opsional) mengeluarkan akun tersebut. Riwayatnya tampil di panel *Security & 2FA → Anti-Raid Guard Events*.
-3. **Auto-responder FAQ**: admin menyimpan `.faq tambah ip server, alamat server | play.cipismp.id`. Bot menjawab otomatis saat kata kunci muncul (1x per user per menit, tanpa membajak pesan command). `.faq daftar` / `.faq hapus <id>` / `.faq statistik`.
-4. **Voucher Sakura Coin**: Owner membuat `.voucher buat 1000 20 48 promo` (koin, kuota, jam opsional), member menukar `.redeem CP-XXXXXX`. Kuota, masa berlaku, dan klaim ganda divalidasi ketat.
-5. **Referral / undang teman**: `.ajak` memberi kode unik 6 karakter; teman baru memakai `.pakai <kode>` → dua pihak dapat bonus. `.ajak top` menampilkan pengundang terbanyak.
-6. **Statistik command + halaman publik `/status`**: setiap command sukses dicatat per hari WIB; panel menampilkan grafik 14 hari & Top Command, sedangkan `/status` bisa dibagikan ke member tanpa login (uptime, member, akun MC, insiden, backup, grafik pemakaian).
-7. **Cloud backup (Google Drive)**: dengan `BACKUP_CLOUD_ENABLED=true` dan `rclone` terpasang (`rclone config` → remote `gdrive`), setiap snapshot harian ikut diunggah ke `BACKUP_CLOUD_REMOTE`. Tombol **Upload Backup Terbaru** dan riwayat upload ada di panel *Storage*.
-8. **`.doctor` diagnostik**: 11 pemeriksaan (integritas SQLite, ukuran WAL, sisa disk, kesegaran backup, cloud, sesi WA, Pterodactyl, RCON, watchdog, 2FA, registry command) dengan status OK/peringatan/gagal — juga tersedia sebagai kartu *Health Check* di panel *Runtime*.
+1. **Anti-spam nyata (terintegrasi warn)**: pesan beruntun (>10 pesan/6 detik) atau teks identik (>5x) dari member non-admin **dihapus** dan dicatat sebagai **warn**, sehingga ambang mute/kick ikut berlaku — dengan *debounce* `WARN_COOLDOWN_MS` agar 30 pesan beruntun tidak menghasilkan 30 warn. Bisa dilunakkan lewat `ANTISPAM_WARN=false` (hapus pesan saja). Diaktifkan per grup: `.antispam on`.
+2. **Warn bertingkat + auto-mute**: `.warn @member alasan` mencatat peringatan; saat ambang tercapai member otomatis di-mute dan **semua pesannya dihapus bot** (admin & Owner kebal). `.warnlist` melihat daftar, `.unwarn` mencabut. Warn kedaluwarsa otomatis & dibersihkan tiap 6 jam.
+3. **Anti-raid join guard**: bila ≥8 akun masuk dalam 90 detik, bot mencatat insiden, mengirim alert ke Owner, dan (opsional) mengeluarkan akun tersebut. Riwayatnya tampil di panel *Security & 2FA → Anti-Raid Guard Events*.
+4. **Auto-responder FAQ**: admin menyimpan `.faq tambah ip server, alamat server | play.cipismp.id`. Bot menjawab otomatis saat kata kunci muncul (1x per user per menit, tanpa membajak pesan command). `.faq daftar` / `.faq hapus <id>` / `.faq statistik`.
+5. **Voucher Sakura Coin**: Owner membuat `.voucher buat 1000 20 48 promo` (koin, kuota, jam opsional), member menukar `.redeem CP-XXXXXX`. Kuota, masa berlaku, dan klaim ganda divalidasi ketat.
+6. **Referral / undang teman**: `.ajak` memberi kode unik 6 karakter; teman baru memakai `.pakai <kode>` → dua pihak dapat bonus. `.ajak top` menampilkan pengundang terbanyak.
+7. **Statistik command + halaman publik `/status`**: setiap command sukses dicatat per hari WIB; panel menampilkan grafik 14 hari & Top Command, sedangkan `/status` bisa dibagikan ke member tanpa login (uptime, member, akun MC, insiden, backup, grafik pemakaian).
+8. **Cloud backup (Google Drive)**: dengan `BACKUP_CLOUD_ENABLED=true` dan `rclone` terpasang (`rclone config` → remote `gdrive`), setiap snapshot harian ikut diunggah ke `BACKUP_CLOUD_REMOTE`. Tombol **Upload Backup Terbaru** dan riwayat upload ada di panel *Storage*.
+9. **`.doctor` diagnostik**: 11 pemeriksaan (integritas SQLite, ukuran WAL, sisa disk, kesegaran backup, cloud, sesi WA, Pterodactyl, RCON, watchdog, 2FA, registry command) dengan status OK/peringatan/gagal — juga tersedia sebagai kartu *Health Check* di panel *Runtime*.
 
-9. **Eskalasi hukuman bertingkat: warn → mute → kick**: `lib/sanctions.js` menjadi satu-satunya eksekutor sanksi, dipakai oleh `.warn` maupun filter kata kasar. Saat ambang `WARN_KICK_THRESHOLD` tercapai, member **benar-benar dikeluarkan** dari grup (`groupParticipantsUpdate` → `remove`) dan kejadiannya dicatat (`member_auto_kicked`). Pengaman: Owner tidak pernah dikick, admin/superadmin grup tidak dikick otomatis (dialihkan ke mute), dan bila kick gagal — mis. bot belum Admin grup — member otomatis **dimute** (`auto_kick_failed_fallback_mute`) supaya tidak lolos tanpa hukuman.
+10. **Eskalasi hukuman bertingkat: warn → mute → kick**: `lib/sanctions.js` menjadi satu-satunya eksekutor sanksi, dipakai oleh `.warn` maupun filter kata kasar. Saat ambang `WARN_KICK_THRESHOLD` tercapai, member **benar-benar dikeluarkan** dari grup (`groupParticipantsUpdate` → `remove`) dan kejadiannya dicatat (`member_auto_kicked`). Pengaman: Owner tidak pernah dikick, admin/superadmin grup tidak dikick otomatis (dialihkan ke mute), dan bila kick gagal — mis. bot belum Admin grup — member otomatis **dimute** (`auto_kick_failed_fallback_mute`) supaya tidak lolos tanpa hukuman.
 
 #### Verifikasi otomatis: command khusus Owner & sanksi pelanggaran
 
@@ -351,7 +357,7 @@ Atur di `.env`:
 npm run verify:owner        # = node scripts/verify-owner-sanctions.js
 ```
 
-Script ini membuktikan dua hal dengan bukti (bukan asumsi), memakai **database sementara** di `/tmp` sehingga DB bot tidak tersentuh — total **24 pemeriksaan**:
+Script ini membuktikan dua hal dengan bukti (bukan asumsi), memakai **database sementara** di `/tmp` sehingga DB bot tidak tersentuh — total **27 pemeriksaan**:
 
 1. **Proteksi command owner** — 7 pemeriksaan:
    - semua file di `commands/owner/` wajib `ownerOnly: true` (33 command),
@@ -367,7 +373,10 @@ Script ini membuktikan dua hal dengan bukti (bukan asumsi), memakai **database s
    - bila `WARN_KICK_THRESHOLD>0` → `action: 'kick'`, lalu **eksekusi kick diuji nyata**: `remove` benar-benar dipanggil (audit `member_auto_kicked`), kick gagal → fallback mute (audit `auto_kick_failed_fallback_mute`), dan Owner/admin grup terbukti tidak pernah dikick,
    - antikasar: pelanggaran → hapus pesan + warn (admin grup & owner kebal),
    - antilink: tautan luar ditolak, domain resmi komunitas lolos,
-   - antispam: `burst_flood` & `duplicate_flood` terdeteksi sesuai `spamMaxMessages`/`spamDuplicateMax`.
+   - antispam: `burst_flood` & `duplicate_flood` terdeteksi sesuai `spamMaxMessages`/`spamDuplicateMax`,
+   - anti-spam **benar-benar menghukum**: pesan dihapus, warn tercatat, dan member ter-mute saat ambang tercapai (notifikasi "dibisukan" terkirim),
+   - debounce anti-spam: 2 spam dalam jeda hanya menghasilkan 1 warn, tetapi **kedua pesan tetap dihapus**,
+   - `ANTISPAM_WARN=false`: pesan tetap dihapus tanpa menambah warn (tanpa mute/kick).
 
 Di akhir, script mencetak **inventaris 36 command khusus owner** dan **matriks pelanggaran → hukuman** yang dibaca dari `.env` aktif (jadi kalau kamu mengubah ambang, laporannya ikut berubah). Exit code `1` bila ada satu saja yang gagal — cocok dipakai sebagai gate sebelum deploy.
 
@@ -497,7 +506,7 @@ Di akhir, script mencetak **inventaris 36 command khusus owner** dan **matriks p
 |---|---|---|
 | **Info** | `.menu` (`all` / `<kategori>`), `.ping`, `.profil`, `.vip`, `.owner` | Kartu menu utama, status respon & RAM, kartu profil kustom, cek masa aktif Sakura VIP, & vCard Owner |
 | **Grup** | `.welcome` (`on`/`off`/`setjoin`/`setleave`/`test`) | Kartu sambutan & perpisahan member bergambar |
-| **Grup** | `.antilink` (`on`/`off`), `.antispam` (`on`/`off`), `.mute` (`on`/`off`) | Sensor tautan luar otomatis, pelindung banjir pesan, & bisukan bot di grup |
+| **Grup** | `.antilink` (`on`/`off`), `.antispam` (`on`/`off`), `.mute` (`on`/`off`) | Sensor tautan luar otomatis, pelindung banjir pesan (masuk sistem warn → mute/kick), & bisukan bot di grup |
 | **Grup** | `.warn` (`list`), `.unwarn`, `.faq` (`tambah`/`hapus`/`statistik`) | Peringatan bertingkat + auto-mute, & auto-responder FAQ berbasis kata kunci |
 | **Grup** | `.antikasar` (`on`/`off`/`tambah`/`hapus`/`daftar`) | Filter kata kasar dengan deteksi obfuscation, terintegrasi warn |
 | **Grup** | `.tagall`, `.hidetag`, `.kick`, `.promote`, `.demote`, `.buka`, `.tutup` | Panggil member, pengumuman tersembunyi, moderasi member & buka/tutup grup |

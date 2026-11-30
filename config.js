@@ -167,10 +167,12 @@ const config = {
   },
 
   moderation: {
-    spamWindowMs: 6000,
-    spamMaxMessages: 10, // Maks 10 pesan non-command dalam 6 detik sebelum terdeteksi banjir
-    spamDuplicateMax: 5, // Maks 5 pesan panjang identik beruntun dalam 10 detik
-    warnCooldownMs: 15000,
+    spamWindowMs: Number(process.env.SPAM_WINDOW_MS || 6000),
+    spamMaxMessages: Number(process.env.SPAM_MAX_MESSAGES || 10), // Maks 10 pesan non-command dalam 6 detik sebelum terdeteksi banjir
+    spamDuplicateMax: Number(process.env.SPAM_DUPLICATE_MAX || 5), // Maks 5 pesan panjang identik beruntun dalam 10 detik
+    warnCooldownMs: Number(process.env.WARN_COOLDOWN_MS || 15000),
+    // false = anti-spam hanya menghapus pesan tanpa menambah warn (tidak ada mute/kick)
+    antispamWarn: parseBool(process.env.ANTISPAM_WARN, true),
   },
 
   gacha: {
