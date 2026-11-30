@@ -243,9 +243,41 @@ Atur di `.env`:
 - `AI_MODEL=gemini-2.0-flash` (atau `llama-3.3-70b-versatile` untuk Groq, `gpt-4o-mini` untuk OpenAI/OpenRouter)
 - `AI_BASE_URL=` *(opsional bila menggunakan endpoint kustom yang kompatibel dengan OpenAI)*
 
-### B. Downloader Multi-API & Cobalt Opsional (`.tiktok`, `.ig`, `.yt`, `.dl`)
+### B. Downloader Multi-API, Kualitas HD & API Key Sendiri (`.tiktok`, `.ig`, `.yt`, `.dl`)
 - Secara bawaan, bot memakai **rantai fallback antar API publik** otomatis sehingga bila satu API sedang penuh/down, bot langsung berpindah ke API cadangan berikutnya tanpa error.
 - Bila kamu memiliki instance **Cobalt** sendiri untuk stabilitas maksimal, isi `COBALT_API_URL=https://cobalt.domainkamu.com` (dan `DOWNLOADER_API_KEY=` bila memakai proteksi kunci) di `.env`.
+
+**Kualitas HD (default aktif):**
+
+| Variabel `.env` | Default | Fungsi |
+|---|---|---|
+| `DOWNLOAD_QUALITY` | `hd` | `hd` = prioritaskan varian HD/tanpa watermark HD; `sd` = file terkecil |
+| `DOWNLOAD_MAX_HEIGHT` | `1080` | Batas resolusi tertinggi yang diambil (mis. `720`, `1080`, `2160`) |
+| `DOWNLOAD_MAX_MB` | `64` | Batas ukuran file unduhan (video HD lebih besar dari SD) |
+
+Pemilihan media tidak lagi asal ambil kandidat pertama:
+- **TikTok** — `hdplay` (HD tanpa watermark) dipilih sebelum `play` (SD) dan `wmplay` (ber-watermark); TikWM diminta `hd=1`; yt-dlp memakai `-S res:1080`.
+- **Instagram** — semua kandidat (reel/carousel) diskor: resolusi tertinggi menang, thumbnail/cover diabaikan, versi ber-watermark dihindari.
+- **Cobalt** — request menyertakan `videoQuality: 1080`.
+
+**Pakai API key / endpoint sendiri (opsional, dicoba paling awal):**
+
+```env
+TIKTOK_API_URL=https://api.providerkamu.com/tiktok
+TIKTOK_API_KEY=xxxxxxxxxxxxxxxx
+IG_API_URL=https://api.providerkamu.com/ig
+IG_API_KEY=yyyyyyyyyyyyyyyy
+```
+
+Bot menambahkan `?url=<link>` dan `apikey=<key>` otomatis, atau memakai placeholder `{url}` / `{key}` bila URL-mu sudah memuatnya — contoh: `https://api.providerkamu.com/tiktok?u={url}&token={key}`. Skema JSON apa pun diterima: bot memindai seluruh respons dan memilih media terbaik (HD lebih dulu).
+
+Urutan provider: **API key kustom → Cobalt → TikWM → yt-dlp → Vreden → TiklyDown → Siputzx** (TikTok); **API key kustom → Cobalt → yt-dlp → Vreden → RyzenDesu → Siputzx → Agatz** (Instagram).
+
+Cek konfigurasi & pemilihan HD tanpa internet:
+
+```bash
+npm run verify:downloader
+```
 
 ### C. Webhook & Bot Discord 2 Arah (`.bcdc`, `.bcall`, Bridge)
 1. Buka **Server Settings > Integrations > Webhooks > New Webhook** di server Discord kamu.

@@ -78,6 +78,7 @@ async function executeMediaDownload(ctx, {
           `✦ Judul      : ${keep((apiResult.title || '-').slice(0, 120))}`,
           apiResult.author ? `✦ Kreator    : ${keep(apiResult.author)}` : '',
           `◦ Sumber API : ${keep(apiResult.provider)}`,
+          `◦ Kualitas   : ${keep(apiResult.quality || (config.downloader?.preferHd === false ? 'SD' : 'HD'))}`,
           `◦ Sisa Limit : ${remLabel}`,
         ].filter(Boolean),
         { footer: config.footer }
@@ -127,6 +128,7 @@ async function executeMediaDownload(ctx, {
         `✦ Judul      : ${keep((apiResult.title || platformLabel).slice(0, 120))}`,
         apiResult.author ? `✦ Kreator    : ${keep(apiResult.author)}` : '',
         `◦ Sumber API : ${keep(finalProvider)}`,
+        `◦ Kualitas   : ${keep(apiResult.quality || (config.downloader?.preferHd === false ? 'SD' : 'HD'))}`,
         `◦ Sisa Limit : ${remLabel}`,
       ].filter(Boolean),
       { footer: config.footer }
