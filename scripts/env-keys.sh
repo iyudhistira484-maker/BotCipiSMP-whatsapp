@@ -139,6 +139,16 @@ done
 command -v node >/dev/null 2>&1 || die "Node.js tidak ditemukan."
 [ -f "$ENV_FILE" ] || die ".env tidak ditemukan di $ROOT_DIR (jalankan: bash install.sh)"
 
+# Peringatan kunci ganda: dotenv memakai nilai TERAKHIR, mudah bikin bingung
+if [ "$CMD" != "clean" ]; then
+  DUP_KEYS="$(grep -oE '^[A-Za-z_][A-Za-z0-9_]*=' "$ENV_FILE" 2>/dev/null | tr -d '=' | sort | uniq -d | paste -sd, - || true)"
+  if [ -n "${DUP_KEYS:-}" ]; then
+    warn "Kunci ganda di .env: ${DUP_KEYS}"
+    dim "Bot memakai nilai TERAKHIR. Rapikan otomatis: bash scripts/env-keys.sh clean"
+  fi
+fi
+
+
 SUDO=""
 [ "$(id -u)" -ne 0 ] && command -v sudo >/dev/null 2>&1 && SUDO="sudo"
 
@@ -162,9 +172,13 @@ env_get() {
   node -e '
     const fs = require("fs");
     const [file, key] = process.argv.slice(1);
-    const m = fs.readFileSync(file, "utf8").match(new RegExp("^" + key + "=(.*)$", "m"));
-    if (!m) process.exit(0);
-    let v = m[1].trim();
+    const re = new RegExp("^" + key + "=(.*)$", "gm");
+    const text = fs.readFileSync(file, "utf8");
+    let m;
+    let last = null;
+    while ((m = re.exec(text)) !== null) last = m[1];
+    if (last === null) process.exit(0);
+    let v = last.trim();
     const quoted =
       (v.startsWith(String.fromCharCode(34)) && v.endsWith(String.fromCharCode(34))) ||
       (v.startsWith(String.fromCharCode(39)) && v.endsWith(String.fromCharCode(39)));
@@ -214,9 +228,23 @@ for (const pair of pairs) {
   if (idx <= 0) continue;
   const key = pair.slice(0, idx);
   const value = encode(pair.slice(idx + 1));
-  const re = new RegExp('^' + key + '=.*$', 'm');
-  if (re.test(content)) content = content.replace(re, () => `${key}=${value}`);
-  else content += `${content.endsWith('\n') ? '' : '\n'}${key}=${value}\n`;
+  const lines = content.split('\n');
+  const out = [];
+  let written = false;
+  for (const line of lines) {
+    const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+    if (m && m[1] === key) {
+      // tulis sekali di posisi pertama, buang duplikat lama
+      if (!written) {
+        out.push(`${key}=${value}`);
+        written = true;
+      }
+      continue;
+    }
+    out.push(line);
+  }
+  if (!written) out.push(`${key}=${value}`);
+  content = out.join('\n');
 }
 fs.writeFileSync(file, content, { mode: 0o600 });
 NODE
@@ -234,36 +262,82 @@ if [ "$CMD" = "clean" ]; then
     warn "DRY-RUN: file tidak diubah."
     exit 0
   fi
-  REMOVED=$(node - "$ENV_FILE" check <<'NODE'
+  COUNTS=$(node - "$ENV_FILE" <<'NODE'
 const fs = require('fs');
 const file = process.argv[2];
-const mode = process.argv[3];
 const lines = fs.readFileSync(file, 'utf8').split('\n');
 const meaningful = lines.filter((line) => line.trim() !== '');
 const kept = meaningful.filter((line) => !/^\s*#/.test(line));
 const removed = meaningful.length - kept.length;
-if (mode === 'write' && removed > 0) {
-  fs.writeFileSync(file, kept.join('\n') + '\n', { mode: 0o600 });
+
+// Kunci ganda berbahaya: dotenv memakai nilai TERAKHIR, sedangkan mata manusia melihat yang pertama
+const lastValue = new Map();
+for (const line of kept) {
+  const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+  if (m) lastValue.set(m[1], line);
 }
-process.stdout.write(String(removed));
+const seen = new Set();
+const deduped = [];
+let duplicates = 0;
+for (const line of kept) {
+  const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+  if (!m) {
+    deduped.push(line);
+    continue;
+  }
+  if (seen.has(m[1])) {
+    duplicates += 1;
+    continue;
+  }
+  seen.add(m[1]);
+  deduped.push(lastValue.get(m[1]));
+}
+process.stdout.write(`${removed} ${duplicates} ${deduped.length}`);
 NODE
 )
-  if [ "${REMOVED:-0}" = "0" ]; then
-    ok ".env sudah bersih (tanpa komentar) — tidak ada yang diubah."
+  COMMENT_COUNT="${COUNTS%% *}"
+  REST_COUNTS="${COUNTS#* }"
+  DUP_COUNT="${REST_COUNTS%% *}"
+  FINAL_COUNT="${REST_COUNTS#* }"
+
+  if [ "${COMMENT_COUNT:-0}" -eq 0 ] && [ "${DUP_COUNT:-0}" -eq 0 ]; then
+    ok ".env sudah bersih (tanpa komentar & tanpa kunci ganda) — tidak ada yang diubah."
     exit 0
   fi
+
   backup_env
-  node - "$ENV_FILE" write <<'NODE'
+  node - "$ENV_FILE" <<'NODE'
 const fs = require('fs');
 const file = process.argv[2];
 const lines = fs.readFileSync(file, 'utf8').split('\n');
 const kept = lines
   .filter((line) => line.trim() !== '')
   .filter((line) => !/^\s*#/.test(line));
-fs.writeFileSync(file, kept.join('\n') + '\n', { mode: 0o600 });
+const lastValue = new Map();
+for (const line of kept) {
+  const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+  if (m) lastValue.set(m[1], line);
+}
+const seen = new Set();
+const deduped = [];
+for (const line of kept) {
+  const m = /^([A-Za-z_][A-Za-z0-9_]*)=/.exec(line);
+  if (!m) {
+    deduped.push(line);
+    continue;
+  }
+  if (seen.has(m[1])) continue;
+  seen.add(m[1]);
+  deduped.push(lastValue.get(m[1]));
+}
+fs.writeFileSync(file, deduped.join('\n') + '\n', { mode: 0o600 });
 NODE
   chmod 600 "$ENV_FILE" 2>/dev/null || true
-  ok ".env bersih: $AFTER baris, siap diedit pakai nano."
+  ok ".env bersih: ${FINAL_COUNT} baris, siap diedit pakai nano."
+  if [ "${DUP_COUNT:-0}" -gt 0 ]; then
+    ok "${DUP_COUNT} baris kunci ganda dihapus (nilai terakhir dipertahankan — itulah yang dipakai bot)."
+  fi
+
   dim "Edit: bash scripts/env-keys.sh edit"
   exit 0
 fi
