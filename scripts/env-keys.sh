@@ -83,6 +83,7 @@ case "$CMD" in
   *) usage; die "Perintah tidak dikenal: $CMD" ;;
 esac
 
+HAS_FLAGS=$#
 while [ $# -gt 0 ]; do
   case "$1" in
     --key) PTERO_KEY="${2:-}"; shift 2 ;;
@@ -259,13 +260,17 @@ if [ "$CMD" = "mc" ]; then
   [ -n "$MC_BEDROCK_PORT_ARG" ] || MC_BEDROCK_PORT_ARG="${CURRENT_BPORT:-19132}"
 
   if [ -t 0 ]; then
-    printf 'IP Java Edition   [%s]: ' "${MC_JAVA:-cipismp.my.id}"
-    read -r IN_JAVA || true
-    [ -n "${IN_JAVA:-}" ] && MC_JAVA="$IN_JAVA"
+    if [ "$HAS_FLAGS" -eq 0 ] || [ -z "$MC_JAVA" ]; then
+      printf 'IP Java Edition   [%s]: ' "${MC_JAVA:-cipismp.my.id}"
+      read -r IN_JAVA || true
+      [ -n "${IN_JAVA:-}" ] && MC_JAVA="$IN_JAVA"
+    fi
 
-    printf 'IP Bedrock/Geyser [%s]: ' "${MC_BEDROCK:-bedrock.cipismp.my.id}"
-    read -r IN_BEDROCK || true
-    [ -n "${IN_BEDROCK:-}" ] && MC_BEDROCK="$IN_BEDROCK"
+    if [ "$HAS_FLAGS" -eq 0 ] || [ -z "$MC_BEDROCK" ]; then
+      printf 'IP Bedrock/Geyser [%s]: ' "${MC_BEDROCK:-bedrock.cipismp.my.id}"
+      read -r IN_BEDROCK || true
+      [ -n "${IN_BEDROCK:-}" ] && MC_BEDROCK="$IN_BEDROCK"
+    fi
   fi
 
   MC_JAVA="$(clean_host "$MC_JAVA")"
@@ -277,11 +282,29 @@ if [ "$CMD" = "mc" ]; then
     || die "IP Java tidak valid: '$MC_JAVA'"
   printf '%s' "$MC_BEDROCK" | grep -qE '^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?(:[0-9]{1,5})?$' \
     || die "IP Bedrock tidak valid: '$MC_BEDROCK'"
-  printf '%s' "$MC_PORT_ARG" | grep -qE '^[0-9]{1,5}$' || die "Port Java tidak valid: '$MC_PORT_ARG'"
-  printf '%s' "$MC_BEDROCK_PORT_ARG" | grep -qE '^[0-9]{1,5}$' || die "Port Bedrock tidak valid: '$MC_BEDROCK_PORT_ARG'"
+  # Port: ambil digit saja; isi aneh di .env (mis. "-") diganti default, bukan menggagalkan perintah
+  RAW_PORT="$MC_PORT_ARG"
+  MC_PORT_ARG="$(printf '%s' "${MC_PORT_ARG:-}" | tr -cd '0-9')"
+  if ! printf '%s' "$MC_PORT_ARG" | grep -qE '^[0-9]{1,5}$'; then
+    warn "Port Java '${RAW_PORT}' tidak valid — memakai 25565."
+    MC_PORT_ARG=25565
+  elif [ "$MC_PORT_ARG" -lt 1 ] || [ "$MC_PORT_ARG" -gt 65535 ]; then
+    warn "Port Java '${RAW_PORT}' di luar rentang 1-65535 — memakai 25565."
+    MC_PORT_ARG=25565
+  fi
 
-  info "IP Java sekarang   : ${CURRENT_JAVA:-(kosong)}"
-  info "IP Bedrock sekarang: ${CURRENT_BEDROCK:-(kosong)}"
+  RAW_BPORT="$MC_BEDROCK_PORT_ARG"
+  MC_BEDROCK_PORT_ARG="$(printf '%s' "${MC_BEDROCK_PORT_ARG:-}" | tr -cd '0-9')"
+  if ! printf '%s' "$MC_BEDROCK_PORT_ARG" | grep -qE '^[0-9]{1,5}$'; then
+    warn "Port Bedrock '${RAW_BPORT}' tidak valid — memakai 19132."
+    MC_BEDROCK_PORT_ARG=19132
+  elif [ "$MC_BEDROCK_PORT_ARG" -lt 1 ] || [ "$MC_BEDROCK_PORT_ARG" -gt 65535 ]; then
+    warn "Port Bedrock '${RAW_BPORT}' di luar rentang 1-65535 — memakai 19132."
+    MC_BEDROCK_PORT_ARG=19132
+  fi
+
+  info "IP Java sekarang   : ${CURRENT_JAVA:-(kosong)} (port ${CURRENT_PORT:-(kosong)})"
+  info "IP Bedrock sekarang: ${CURRENT_BEDROCK:-(kosong)} (port ${CURRENT_BPORT:-(kosong)})"
   echo
   info "Akan disimpan:"
   dim "MC_HOST=${MC_JAVA}"
