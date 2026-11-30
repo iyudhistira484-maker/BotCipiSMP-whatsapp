@@ -332,6 +332,10 @@ bash scripts/env-keys.sh mc --java cipismp.my.id --bedrock bedrock.cipismp.my.id
 # hasil: MC_HOST=cipismp.my.id  MC_BEDROCK_HOST=bedrock.cipismp.my.id
 ```
 
+`ptero --test` tanpa flag tidak menanyakan apa pun — langsung menguji key yang tersimpan. Saat interaktif, cukup tekan **Enter** untuk mempertahankan URL/Server ID, lalu tempel key baru pada pertanyaan ketiga (ketikan tidak terlihat).
+
+Kalau panel menjawab **401 Unauthenticated**: buat key baru, dan kalau key lama memakai batasan **Allowed IPs**, kosongkan daftar itu atau tambahkan IP VPS bot. **403** berarti key benar tapi akun tidak punya akses ke server tersebut (cek Server ID / subuser).
+
 Tanpa flag = mode interaktif (nilai sekarang jadi default, Enter untuk mempertahankan). Kalau flag dikirim, pertanyaan dilewati. Alamat yang ditempel lengkap dengan `https://` atau `/` di belakang otomatis dibersihkan, dan port yang tidak valid (mis. `MC_PORT=-`) otomatis dikembalikan ke default `25565` / `19132` dengan peringatan — bukan menggagalkan perintah.
 
 Ganti & uji RCON (jalur cadangan saat Pterodactyl API tidak bisa dipakai):

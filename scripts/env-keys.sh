@@ -530,8 +530,8 @@ CURRENT_KEY="$(env_get PTERO_CLIENT_API_KEY)"
 [ -n "$PTERO_KEY" ] || PTERO_KEY="$CURRENT_KEY"
 
 # Mode interaktif (ada terminal): tawarkan nilai sekarang sebagai default.
-# Tanpa terminal (mis. dijalankan dari skrip/CI): pakai flag atau nilai tersimpan.
-if [ -t 0 ]; then
+# Tanpa terminal (mis. dari skrip/CI) ATAU mode --test tanpa flag: pakai nilai tersimpan.
+if [ -t 0 ] && { [ "$DO_TEST" -eq 0 ] || [ "$HAS_FLAGS" -gt 0 ]; }; then
   printf 'URL panel [%s]: ' "${PTERO_URL:-https://panel.domainkamu.com}"
   read -r INPUT_URL || true
   [ -n "${INPUT_URL:-}" ] && PTERO_URL="${INPUT_URL%/}"
@@ -605,9 +605,13 @@ const ptero = require('./lib/ptero');
 })().catch((err) => {
   const msg = String(err.message || err);
   console.error(`  ✗ ${msg.slice(0, 200)}`);
-  if (/401|403/i.test(msg)) {
-    console.error('    Key ditolak panel. Pastikan memakai CLIENT API Key (ptlc_), bukan Application key (ptla_).');
-  } else if (/ENOTFOUND|EAI_AGAIN|fetch failed/i.test(msg)) {
+  if (/forbidden|unauthorized\b|\.?\b403\b/i.test(msg) && !/unauthenticated/i.test(msg)) {
+    console.error('    Key dikenali, tapi akun ini tidak punya akses ke server tersebut (403).');
+    console.error('    Cek PTERO_SERVER_ID, atau minta owner menambahkan akunmu sebagai subuser server.');
+  } else if (/unauthenticated|\b401\b|invalid token/i.test(msg)) {
+    console.error('    Key ditolak panel (401). Pastikan CLIENT API Key (ptlc_), bukan Application key (ptla_).');
+    console.error('    Jika key dibuat dengan batasan Allowed IPs, kosongkan daftar itu atau tambahkan IP VPS bot.');
+  } else if (/ENOTFOUND|EAI_AGAIN|fetch failed|ECONNREFUSED/i.test(msg)) {
     console.error('    Panel tidak bisa dihubungi. Cek PTERO_PANEL_URL dan koneksi VPS.');
   } else if (/404/i.test(msg)) {
     console.error('    Server ID tidak ditemukan di panel. Cek PTERO_SERVER_ID.');

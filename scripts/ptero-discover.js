@@ -73,10 +73,16 @@ function tcpOpen(host, port, timeoutMs = 2500) {
 
 function friendlyError(err) {
   const msg = String((err && err.message) || err);
-  if (/Unauthenticated|Unauthorized|\b401\b|\b403\b/i.test(msg)) {
-    warn('Client API Key ditolak panel.');
+  if (/\b403\b|forbidden/i.test(msg)) {
+    warn('Key dikenali, tapi akun ini tidak punya akses ke server tersebut (403).');
+    dim('  Cek Server ID, atau minta owner menambahkan akunmu sebagai subuser server.');
+    return;
+  }
+  if (/Unauthenticated|Unauthorized|\b401\b/i.test(msg)) {
+    warn('Client API Key ditolak panel (401).');
     dim('  Buat key baru: panel → klik foto profil → Account → API Credentials → Create API Key');
     dim('  Pastikan diawali ptlc_ (Client key), bukan ptla_ (Application key).');
+    dim('  Jika key lama memakai batasan Allowed IPs, kosongkan atau tambahkan IP VPS bot.');
     dim('  Lalu: bash scripts/env-keys.sh ptero --key ptlc_xxxx --server <server-id> --test');
     return;
   }
