@@ -5,6 +5,7 @@ const {
   normalizeUserJid,
 } = require('../../lib/database');
 const { addWarning, listWarnings, getWarnSummary } = require('../../lib/warn');
+const { applyWarnPenalty } = require('../../lib/sanctions');
 const { resolveTargetParticipant } = require('../../lib/group-guard');
 const { renderBox, formatSuccess, formatWarning, formatError, mono, keep } = require('../../lib/smallcaps');
 const { logger } = require('../../lib/logger');
@@ -77,10 +78,20 @@ module.exports = {
     const res = addWarning({ groupJid: chatJid, targetJid, actorJid: senderJid, reason });
     const phone = extractPhoneFromJid(targetJid) || String(targetJid).split('@')[0];
 
-    if (res.action === 'kick' && typeof sock?.groupParticipantsUpdate === 'function') {
-      try {
-        await sock.groupParticipantsUpdate(chatJid, [targetJid], 'remove');
-        ctx.invalidateGroupCache?.(chatJid);
+    // Ambang kick tercapai → keluarkan lewat eksekutor terpusat.
+    // Bila kick gagal (bot belum admin / target admin / owner), otomatis dialihkan ke mute.
+    let penalty = null;
+    if (res.action === 'kick') {
+      penalty = await applyWarnPenalty({
+        sock,
+        groupJid: chatJid,
+        targetJid,
+        warnResult: res,
+        actorJid: senderJid,
+        invalidateCache: ctx.invalidateGroupCache,
+      });
+
+      if (penalty.kicked) {
         await sock.sendMessage(chatJid, {
           text: formatWarning('Batas Warn Tercapai', [
             `@${phone} otomatis dikeluarkan setelah ${res.count} peringatan.`,
@@ -88,15 +99,17 @@ module.exports = {
           mentions: [targetJid],
         }, { quoted: msg });
         return;
-      } catch (err) {
-        logger.error('CMD:WARN', `Gagal mengeluarkan member setelah warn: ${err.message}`);
       }
+      logger.warn(
+        'CMD:WARN',
+        `Kick tidak dijalankan (${penalty.skipped || penalty.error || 'tidak diketahui'}), dialihkan ke mute.`
+      );
     }
 
     const lines = [
       `Peringatan ke : ${res.count}/${config.warn.muteThreshold}`,
       `Alasan        : ${reason}`,
-      res.action === 'mute'
+      res.action === 'mute' || penalty?.muted
         ? `Status        : DIBISUKAN ${config.warn.muteHours} jam 🔇 (pesan akan dihapus otomatis)`
         : 'Status        : Peringatan tercatat 📋',
       '',
@@ -112,12 +125,17 @@ module.exports = {
       { quoted: msg }
     );
 
-    if (res.action === 'mute') {
+    if (res.action === 'mute' || penalty?.muted) {
       await ctx.reply(
         formatSuccess('Auto-Mute Aktif', [
           `@${phone} kini dibisukan selama ${config.warn.muteHours} jam.`,
           'Semua pesan mereka di grup akan dihapus bot.',
-        ])
+          penalty?.skipped === 'admin'
+            ? 'Catatan: target admin grup, jadi tidak dikeluarkan otomatis.'
+            : penalty?.error
+              ? 'Catatan: bot gagal mengeluarkan target (pastikan bot Admin grup).'
+              : '',
+        ].filter(Boolean))
       );
     }
   },
