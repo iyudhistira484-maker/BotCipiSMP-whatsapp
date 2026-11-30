@@ -149,6 +149,18 @@ Artefak runtime yang dibuat bot (`.bot-instance.pid`, `database/bin/yt-dlp`, `lo
 | `--restore-db [file]` | Ikut memulihkan database dari snapshot `backups/pre-update-*` |
 | `--force` | Izinkan rollback meski ada perubahan lokal |
 
+**Kalau repo masih versi lama dan update terus berhenti di "Ada perubahan lokal":**
+versi lama `update-vps.sh` belum mengenal artefak runtime, sehingga `database/bin/` dan `database/.bot-instance.pid` dianggap perubahan kode — script baru (yang bisa mengabaikannya) jadi tidak pernah masuk. Lepaskan sekali secara manual:
+
+```bash
+cd ~/BotCipiSMP-whatsapp
+git stash push -u -m pre-update      # simpan artefak/perubahan lokal
+git merge --ff-only origin/main      # tarik kode terbaru (aman, tak menimpa)
+bash scripts/update-vps.sh           # update berikutnya sudah normal
+```
+
+`git merge --ff-only` tidak pernah menimpa perubahan lokal; kalau perintah itu menolak, berarti ada commit lokal di VPS — periksa dengan `git log --oneline origin/main..HEAD`.
+
 Catatan penting:
 - Backup DB memakai **SQLite backup API** (konsisten walau bot sedang menulis), disimpan di `backups/pre-update-<waktu>-*.db`; `.env` ikut dibackup dengan mode `600`.
 - Riwayat rollback disimpan di `backups/.last-update` (commit lama, commit baru, path backup DB).
