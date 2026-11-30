@@ -273,11 +273,31 @@ Bot menambahkan `?url=<link>` dan `apikey=<key>` otomatis, atau memakai placehol
 
 Urutan provider: **API key kustom → Cobalt → TikWM → yt-dlp → Vreden → TiklyDown → Siputzx** (TikTok); **API key kustom → Cobalt → yt-dlp → Vreden → RyzenDesu → Siputzx → Agatz** (Instagram).
 
+#### Pasang siap pakai (satu perintah, tanpa API key)
+
+```bash
+bash scripts/setup-downloader.sh
+# dengan tes unduh nyata:
+bash scripts/setup-downloader.sh --url "https://www.tiktok.com/@user/video/123"
+```
+
+Script ini:
+1. mem-backup `.env` lalu memastikan `DOWNLOAD_QUALITY=hd`, `DOWNLOAD_MAX_HEIGHT=1080`, `DOWNLOAD_MAX_MB=64`, `DOWNLOADER_TIMEOUT_MS=25000`,
+2. memasang / memperbarui **yt-dlp** (pip3, atau binary resmi GitHub) — mesin cadangan paling andal tanpa API key,
+3. memasang **ffmpeg** (agar video HD yang audio+video-nya terpisah bisa digabung),
+4. menjalankan verifikasi offline (`verify-downloader.js`),
+5. opsional tes unduh nyata via `--url`, menampilkan provider & kualitas yang didapat,
+6. merestart PM2 `cipismp-wa-bot` (`--update-env`).
+
+Opsi: `--no-apt` (jangan pasang paket sistem), `--no-restart`, `--dry-run`.
+
 Cek konfigurasi & pemilihan HD tanpa internet:
 
 ```bash
 npm run verify:downloader
 ```
+
+Bila ada video tertentu yang tetap gagal (konten butuh login), isi `YTDLP_COOKIES_FILE=/root/cookies.txt` dengan file cookies format Netscape (dari ekstensi browser "Get cookies.txt").
 
 ### C. Webhook & Bot Discord 2 Arah (`.bcdc`, `.bcall`, Bridge)
 1. Buka **Server Settings > Integrations > Webhooks > New Webhook** di server Discord kamu.

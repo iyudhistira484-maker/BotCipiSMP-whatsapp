@@ -331,6 +331,8 @@ const config = {
     tiktokApiKey: (process.env.TIKTOK_API_KEY || '').trim(),
     instagramApiUrl: (process.env.IG_API_URL || '').trim(),
     instagramApiKey: (process.env.IG_API_KEY || '').trim(),
+    // File cookies Netscape (opsional) untuk video yang butuh login
+    ytdlpCookiesFile: (process.env.YTDLP_COOKIES_FILE || '').trim(),
   },
 
   // Pengaturan Broadcast Multi-Platform (Fase 3)
