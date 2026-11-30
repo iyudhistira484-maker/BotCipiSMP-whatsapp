@@ -318,6 +318,15 @@ const config = {
     timeoutMs: 10000,
   },
 
+  // Whitelist grup: hanya grup terdaftar yang boleh memakai bot saat mode ini aktif
+  groupWhitelist: {
+    enabled: parseBool(process.env.GROUP_WHITELIST_ENABLED, false),
+    seed: String(process.env.GROUP_WHITELIST || '')
+      .split(',')
+      .map((item) => item.trim())
+      .filter(Boolean),
+  },
+
   rcon: {
     host: process.env.RCON_HOST || '127.0.0.1',
     port: Number(process.env.RCON_PORT || 25575),

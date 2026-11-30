@@ -655,9 +655,16 @@ ${css}
                 <select id="auditCategorySelect" class="select" style="width: 170px; height: 28px;">
                   <option value="">All Categories</option>
                   <option value="panel_auth">panel_auth</option>
+                  <option value="vps_control">vps_control</option>
                   <option value="owner_admin">owner_admin</option>
                   <option value="server_control">server_control</option>
                   <option value="backup">backup</option>
+                  <option value="terminal">terminal (VPS audit)</option>
+                  <option value="ticket">ticket</option>
+                  <option value="mc_watchdog">mc_watchdog</option>
+                  <option value="mc_whitelist">mc_whitelist</option>
+                  <option value="group_whitelist">group_whitelist</option>
+                  <option value="report">report</option>
                 </select>
                 <button type="button" id="btnRefreshAudit" class="btn btn-sm">Refresh</button>
               </div>

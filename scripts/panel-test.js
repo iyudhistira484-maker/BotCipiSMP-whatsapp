@@ -365,15 +365,15 @@ async function main() {
     }
   });
 
-  // 6. Overview, Power, Runtime Switches, Pairing & 112-Command Registry
-  await step('Overview, Power, Runtime Switches & 112-Command Registry verified', async () => {
+  // 6. Overview, Power, Runtime Switches, Pairing & 113-Command Registry
+  await step('Overview, Power, Runtime Switches & 113-Command Registry verified', async () => {
     const ov = await req('/api/overview');
     assert.equal(ov.status, 200);
-    assert.equal(ov.data.overview.instance.commands.commandsCount, 112);
+    assert.equal(ov.data.overview.instance.commands.commandsCount, 113);
 
     const cmds = await req('/api/commands');
     assert.equal(cmds.status, 200);
-    assert.equal(cmds.data.commands.length, 112);
+    assert.equal(cmds.data.commands.length, 113);
 
     for (const ownerStrictName of ['tagall', 'hidetag', 'vps', 'sh']) {
       const cmdObj = cmds.data.commands.find((c) => c.name === ownerStrictName);
@@ -906,7 +906,7 @@ async function main() {
     const report = health.data.report;
     assert.ok(report && report.total >= 10, 'Doctor wajib menjalankan minimal 10 pemeriksaan');
     assert.ok(report.checks.some((c) => c.id === 'db_integrity' && c.status === 'ok'), 'Integritas SQLite wajib lolos');
-    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('112')), 'Doctor wajib melaporkan 112 command');
+    assert.ok(report.checks.some((c) => c.id === 'commands' && c.detail.includes('113')), 'Doctor wajib melaporkan 113 command');
     assert.equal(typeof report.healthy, 'boolean');
   });
 
@@ -928,7 +928,7 @@ async function main() {
   await step('Public /api/status & /status page available without auth', async () => {
     const pub = await req('/api/status', { cookie: '' });
     assert.equal(pub.status, 200);
-    assert.equal(pub.data.bot.commands, 112);
+    assert.equal(pub.data.bot.commands, 113);
     assert.ok(pub.data.community.members >= 1);
     assert.ok(Array.isArray(pub.data.usage.topCommands));
 
