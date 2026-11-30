@@ -276,6 +276,9 @@ update_flow() {
       run git stash push -u -m "update-vps-$ts"
       ok "Perubahan lokal di-stash. Pulihkan dengan: git stash list / git stash pop"
     else
+      dim "  Tip: jalankan ulang dengan --stash, atau simpan manual lalu tarik kode:"
+      dim "    git stash push -u -m pre-update && git merge --ff-only origin/main"
+      dim "  (dipakai juga kalau repo masih versi lama yang belum mengenal artefak runtime)"
       die "Aman: batalkan, commit, atau jalankan ulang dengan --stash"
     fi
   fi
