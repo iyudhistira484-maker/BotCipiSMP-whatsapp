@@ -568,6 +568,26 @@ bash scripts/enable-domain.sh bot.domainkamu.com --caddyfile /path/Caddyfile
 
 Setelah domain hidup, port panel tidak perlu dibuka ke publik — tutup lagi bila sempat dibuka (`sudo ufw delete allow 3000/tcp`).
 
+### Kalau domain masih gagal dibuka (diagnosa satu perintah)
+
+Kalau browser masih menampilkan `ERR_SSL_PROTOCOL_ERROR`, `ERR_CONNECTION_REFUSED`, atau `502`, jalankan:
+
+```bash
+bash scripts/diagnose-domain.sh bot.domainkamu.com
+# sama dengan: npm run panel:diagnose -- bot.domainkamu.com
+```
+
+Script ini **read-only** (tidak mengubah apa pun) dan melaporkan berurutan:
+1. **DNS A & AAAA** — record `AAAA` yang menunjuk mesin lain adalah penyebab tersembunyi paling sering: browser modern mendahulukan IPv6 sehingga gagal walau IPv4 benar,
+2. siapa yang mendengarkan port **80/443** dan port panel mana yang benar-benar membalas `/healthz`,
+3. status Caddy, blok site untuk domain itu, hasil `caddy validate`, deteksi `auto_https off`,
+4. aturan **ufw** untuk 80 & 443,
+5. handshake TLS + `/healthz` (termasuk kode 421/502),
+6. log Caddy terakhir yang memuat error ACME/sertifikat,
+7. **kesimpulan otomatis** berisi penyebab dan perintah perbaikannya. Bila semua bersih, masalahnya di perangkat klien (cache DNS, antivirus, jam tidak akurat, coba data seluler/incognito).
+
+Opsi: `--port <angka>` untuk memaksa port panel, `--caddyfile <path>` bila Caddyfile bukan di `/etc/caddy/Caddyfile`.
+
 ### Menjalankan Cipi Panel secara Manual
 ```bash
 # Aktif otomatis bersama bot WhatsApp jika PANEL_ENABLED=true di .env:
