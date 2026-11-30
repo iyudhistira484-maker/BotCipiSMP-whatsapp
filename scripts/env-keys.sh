@@ -43,6 +43,7 @@ RCON_PASS=""
 DISCOVER=0
 FROM_PANEL=0
 DO_TEST=0
+DO_DEBUG=0
 DO_RESTART=1
 DRY_RUN=0
 
@@ -91,6 +92,7 @@ Opsi perintah ptero:
   --url <PANEL_URL>     URL panel, contoh https://panel.domainkamu.com
   --server <SERVER_ID>  Server ID (8 karakter, ada di URL panel/server/<id>)
   --test                Uji koneksi + key baru ke panel (butuh internet)
+  --debug               Mode --test + tampilkan status HTTP, header & body balasan
   --no-restart          Jangan restart PM2 setelah menyimpan
   (tanpa flag = mode interaktif, key diketik tanpa terlihat)
 
@@ -126,6 +128,7 @@ while [ $# -gt 0 ]; do
     --discover) DISCOVER=1; shift ;;
     --from-panel) FROM_PANEL=1; shift ;;
     --test) DO_TEST=1; shift ;;
+    --debug) DO_DEBUG=1; DO_TEST=1; shift ;;
     --no-restart) DO_RESTART=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     -h|--help) usage; exit 0 ;;
@@ -582,6 +585,50 @@ if [ "$CHANGED" -eq 1 ]; then
 fi
 
 if [ "$DO_TEST" -eq 1 ]; then
+  KEY_LEN=${#PTERO_KEY}
+  if ! printf '%s' "$PTERO_KEY" | grep -qE '^ptlc_[A-Za-z0-9]{43}$'; then
+    warn "Format key tidak standar (${KEY_LEN} karakter, harus 48: 'ptlc_' + 43 huruf/angka)."
+    dim "Kalau ada spasi/karakter aneh, buat key baru di panel lalu salin ulang."
+  fi
+
+  if [ "$DO_DEBUG" -eq 1 ]; then
+    bold "Debug permintaan ke panel"
+    node - <<'NODE'
+const config = require('./config');
+const base = config.pterodactyl.panelUrl.replace(/\/+$/, '');
+(async () => {
+  try {
+    const home = await fetch(base, { redirect: 'follow' });
+    const html = await home.text();
+    const isPtero = /pterodactyl|csrf-token/i.test(html.slice(0, 8000));
+    console.log(`  • ${base} → HTTP ${home.status}${isPtero ? ' (terdeteksi panel Pterodactyl)' : ' (BUKAN/tidak terlihat seperti Pterodactyl)'}`);
+  } catch (err) {
+    console.log(`  • ${base} tidak bisa diakses: ${String(err.message || err).slice(0, 140)}`);
+  }
+  const url = `${base}/api/client/servers/${encodeURIComponent(config.pterodactyl.serverId)}`;
+  try {
+    const res = await fetch(url, {
+      headers: {
+        Accept: 'Application/vnd.pterodactyl.v1+json',
+        Authorization: `Bearer ${config.pterodactyl.clientApiKey}`,
+      },
+    });
+    console.log(`  • GET /api/client/servers/<id> → HTTP ${res.status}`);
+    for (const key of ['server', 'cf-ray', 'via', 'content-type', 'www-authenticate', 'x-request-id']) {
+      const value = res.headers.get(key);
+      if (value) console.log(`    ${key}: ${value}`);
+    }
+    const body = (await res.text()).slice(0, 300);
+    console.log(`    body: ${body || '(kosong)'}`);
+    console.log('    (bagikan baris ini kalau masih gagal — bisa menunjukkan key ditolak panel atau diblokir proxy)');
+  } catch (err) {
+    console.log(`  • Gagal request API: ${String(err.message || err).slice(0, 160)}`);
+  }
+})();
+NODE
+    echo
+  fi
+
   bold "Uji key baru ke panel"
   if node - <<'NODE'
 const ptero = require('./lib/ptero');
@@ -606,11 +653,17 @@ const ptero = require('./lib/ptero');
   const msg = String(err.message || err);
   console.error(`  ✗ ${msg.slice(0, 200)}`);
   if (/forbidden|unauthorized\b|\.?\b403\b/i.test(msg) && !/unauthenticated/i.test(msg)) {
-    console.error('    Key dikenali, tapi akun ini tidak punya akses ke server tersebut (403).');
-    console.error('    Cek PTERO_SERVER_ID, atau minta owner menambahkan akunmu sebagai subuser server.');
+    if (/IP address/i.test(msg)) {
+      console.error('    Key dibatasi Allowed IPs dan IP VPS bot tidak termasuk (403).');
+      console.error('    Kosongkan Allowed IPs pada key, atau tambahkan IP VPS: curl -4 ifconfig.me');
+    } else {
+      console.error('    Key dikenali, tapi akun ini tidak punya akses ke server tersebut (403).');
+      console.error('    Cek PTERO_SERVER_ID, atau minta owner menambahkan akunmu sebagai subuser server.');
+    }
   } else if (/unauthenticated|\b401\b|invalid token/i.test(msg)) {
-    console.error('    Key ditolak panel (401). Pastikan CLIENT API Key (ptlc_), bukan Application key (ptla_).');
-    console.error('    Jika key dibuat dengan batasan Allowed IPs, kosongkan daftar itu atau tambahkan IP VPS bot.');
+    console.error('    Key tidak dikenali panel ini (401). Biasanya karena key sudah dihapus, panel');
+    console.error('    di-reinstall, atau key dibuat di panel lain. Buat key baru DI PANEL INI lalu pasang ulang.');
+    console.error('    Pastikan juga CLIENT API Key (ptlc_), bukan Application key (ptla_).');
   } else if (/ENOTFOUND|EAI_AGAIN|fetch failed|ECONNREFUSED/i.test(msg)) {
     console.error('    Panel tidak bisa dihubungi. Cek PTERO_PANEL_URL dan koneksi VPS.');
   } else if (/404/i.test(msg)) {

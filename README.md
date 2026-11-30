@@ -332,7 +332,7 @@ bash scripts/env-keys.sh mc --java cipismp.my.id --bedrock bedrock.cipismp.my.id
 # hasil: MC_HOST=cipismp.my.id  MC_BEDROCK_HOST=bedrock.cipismp.my.id
 ```
 
-`ptero --test` tanpa flag tidak menanyakan apa pun — langsung menguji key yang tersimpan. Saat interaktif, cukup tekan **Enter** untuk mempertahankan URL/Server ID, lalu tempel key baru pada pertanyaan ketiga (ketikan tidak terlihat).
+`ptero --test` tanpa flag tidak menanyakan apa pun — langsung menguji key yang tersimpan. Tambahkan `--debug` untuk melihat status HTTP, header (`server`, `cf-ray`, `www-authenticate`), dan body balasan panel — berguna saat 401 terus muncul. Client key Pterodactyl yang benar selalu **48 karakter**: `ptlc_` + 43 huruf/angka; panjang lain berarti terpotong saat disalin. Saat interaktif, cukup tekan **Enter** untuk mempertahankan URL/Server ID, lalu tempel key baru pada pertanyaan ketiga (ketikan tidak terlihat).
 
 Kalau panel menjawab **401 Unauthenticated**: buat key baru, dan kalau key lama memakai batasan **Allowed IPs**, kosongkan daftar itu atau tambahkan IP VPS bot. **403** berarti key benar tapi akun tidak punya akses ke server tersebut (cek Server ID / subuser).
 
