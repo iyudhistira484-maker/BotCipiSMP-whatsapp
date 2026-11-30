@@ -135,6 +135,52 @@ esac
 [ "$PORT" -ge 1024 ] && [ "$PORT" -le 65535 ] || die "Port harus 1024-65535 (contoh: 3000)."
 printf '%s' "$PANEL_USER" | grep -Eq '^[A-Za-z0-9_.-]{3,32}$' || die "Username harus 3-32 karakter (huruf/angka/_.-)."
 
+# ── Deteksi port yang sudah dipakai proses lain (mis. Docker) ──────────
+# Kasus nyata: port 3000 dipegang docker-proxy, sehingga panel gagal bind dan
+# health check hanya melihat 404 dari proses lain. Deteksi ini mencegah panel
+# "terlihat aktif" padahal sebenarnya tidak pernah hidup.
+port_owner_pids() {
+  command -v ss >/dev/null 2>&1 || return 0
+  ss -lntpH 2>/dev/null | awk -v p=":$1" '$4 ~ p"$"' | grep -oE 'pid=[0-9]+' | cut -d= -f2 | sort -u | tr '\n' ' '
+}
+
+OWN_PIDS=" "
+if command -v pm2 >/dev/null 2>&1; then
+  OWN_PIDS=" $(pm2 pid "$PM2_APP" 2>/dev/null | tr -c '0-9\n' ' ' | tr '\n' ' ') "
+fi
+
+port_used_by_others() {
+  local owner
+  for owner in $(port_owner_pids "$1"); do
+    case "$OWN_PIDS" in
+      *" $owner "*) continue ;;
+    esac
+    printf '%s' "$owner"
+    return 0
+  done
+  return 1
+}
+
+suggest_free_port() {
+  local cand
+  for cand in $(seq 3001 3010) 8080 8081 8443; do
+    if ! port_used_by_others "$cand" >/dev/null; then printf '%s' "$cand"; return 0; fi
+  done
+  return 1
+}
+
+if OPER_PID="$(port_used_by_others "$PORT")"; then
+  SUGGESTED="$(suggest_free_port 2>/dev/null || true)"
+  if [ -z "$PORT_ARG" ] && [ -n "$SUGGESTED" ]; then
+    warn "Port ${PORT} sudah dipakai proses lain (pid ${OPER_PID}) — panel dipindah ke port ${SUGGESTED}."
+    PORT="$SUGGESTED"
+  elif [ -n "$PORT_ARG" ]; then
+    die "Port ${PORT} (--port) sudah dipakai proses lain (pid ${OPER_PID}). Pilih port lain${SUGGESTED:+, mis. --port ${SUGGESTED}}."
+  else
+    die "Port ${PORT} dipakai proses lain (pid ${OPER_PID}) dan tidak ada port pengganti yang kosong. Pakai --port <angka>."
+  fi
+fi
+
 AIRLOCK="$(env_get PANEL_IP_ALLOWLIST)"
 
 bold "✦ CipiSMP • enable-panel"
@@ -204,10 +250,16 @@ else
 fi
 
 panel_alive() {
+  # Bukan hanya status 200: port bisa dipakai proses lain (mis. container Docker)
+  # yang membalas 200/404 dengan isi berbeda. Cek tanda khas Cipi Panel.
   node -e '
     const url = process.argv[1];
     fetch(url, { signal: AbortSignal.timeout(2500) })
-      .then((r) => process.exit(r.ok ? 0 : 1))
+      .then(async (r) => {
+        const text = await r.text().catch(() => "");
+        const isPanel = /cipisamp-wa-bot/.test(text) || /usingGeneratedPin|twoFactorEnabled/.test(text);
+        process.exit(r.ok && isPanel ? 0 : 1);
+      })
       .catch(() => process.exit(1));
   ' "$1" 2>/dev/null
 }
