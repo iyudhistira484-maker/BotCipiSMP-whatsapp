@@ -22,6 +22,7 @@
     "check": "node scripts/smoke-test.js",
     "test:panel": "node scripts/panel-test.js",
     "verify:owner": "node scripts/verify-owner-sanctions.js",
+    "verify:whitelist": "node scripts/verify-group-whitelist.js",
     "verify:downloader": "node scripts/verify-downloader.js",
     "setup:downloader": "bash scripts/setup-downloader.sh",
     "env:keys": "bash scripts/env-keys.sh",

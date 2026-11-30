@@ -36,7 +36,7 @@ const {
 } = require('../index');
 
 async function runE2E() {
-  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (112 Command) ❖');
+  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (113 Command) ❖');
 
   fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   config.paths.databaseDir = '/tmp/cipismp-e2e/db';
@@ -516,6 +516,14 @@ async function runE2E() {
     await dispatchCmd('.maintenance on Perawatan singkat E2E ♡');
     await dispatchCmd('.maintenance off');
 
+    // Whitelist grup: tambah → list → aktif → mati → hapus
+    await dispatchCmd('.grouplist');
+    await dispatchCmd('.grouplist add 120363000000000001@g.us');
+    await dispatchCmd('.grouplist list');
+    await dispatchCmd('.grouplist on');
+    await dispatchCmd('.grouplist off');
+    await dispatchCmd('.grouplist remove 120363000000000001@g.us');
+
     config.enableOwnerEval = true;
     await dispatchCmd('.eval stats().commandsCount');
     config.enableOwnerEval = false;
@@ -617,7 +625,7 @@ async function runE2E() {
     console.log('│ ✅ Fase 11 (3/3 command Lockdown, Security Audit & Audit Chain) LULUS');
 
     // ===================================================================
-    // VERIFIKASI 100% CAKUPAN SELURUH 112 COMMAND UTAMA
+    // VERIFIKASI 100% CAKUPAN SELURUH 113 COMMAND UTAMA
     // ===================================================================
     const allRegisteredNames = [...commands.keys()];
     const missed = allRegisteredNames.filter((n) => !executedCmdSet.has(n));

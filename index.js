@@ -31,6 +31,7 @@ const {
   unwrapMessageContent,
 } = require('./lib/buttons');
 const { checkRateLimit, checkCooldown } = require('./lib/limits');
+const groupWhitelist = require('./lib/group-whitelist');
 const { startBackupScheduler, stopBackupScheduler } = require('./lib/backup');
 const { startLogRetentionScheduler, stopLogRetentionScheduler } = require('./lib/log-retention');
 const {
@@ -476,6 +477,28 @@ async function handleIncomingMessage(sock, msg) {
   const userRow = ensureUser(senderJid, pushName);
   if (isGroup) {
     ensureGroup(chatJid);
+  }
+
+  // 0. Whitelist grup — saat aktif, hanya grup terdaftar yang dilayani.
+  //    Owner tetap bisa mengelola lewat .grouplist walau dari grup yang belum terdaftar.
+  if (isGroup) {
+    let peekBody = '';
+    try {
+      peekBody = extractMessageTextAndMentions(msg.message).body || '';
+    } catch {
+      peekBody = '';
+    }
+    const ignored = groupWhitelist.shouldIgnoreGroup({
+      isGroup,
+      chatJid,
+      isOwnerSender: isOwner(senderJid),
+      body: peekBody,
+      prefix: config.prefix,
+    });
+    if (ignored) {
+      logger.debug('WHITELIST', `Pesan dari grup ${chatJid} diabaikan (tidak terdaftar)`);
+      return;
+    }
   }
 
   // 1. Cek apakah pesan ini adalah balasan klik tombol interaktif
@@ -1217,6 +1240,11 @@ async function startBot() {
   );
 
   await initDatabase();
+  try {
+    groupWhitelist.seedFromConfig();
+  } catch (err) {
+    logger.warn('WHITELIST', `Gagal memuat whitelist grup dari .env: ${err.message}`);
+  }
   loadCommands();
   loadFeatureModules();
   await startBackupScheduler();

@@ -77,6 +77,8 @@ nano .env
 | `USE_BUTTONS` | `true` | `true` untuk tombol interaktif, `false` untuk mode kartu + teks biasa |
 | `DRY_RUN` | `false` | `true` untuk mode simulasi aman (broadcast/bridge/kontrol server tidak benar-benar dikirim) |
 | `TZ` | `Asia/Jakarta` | Zona waktu wajib WIB untuk ucapan waktu, jadwal backup, & reset limit 00:00 WIB |
+| `GROUP_WHITELIST_ENABLED` | `false` | Status awal mode whitelist grup (bisa diubah kapan saja lewat `.grouplist on` / `.grouplist off`) |
+| `GROUP_WHITELIST` | `120363xxx@g.us,120363yyy@g.us` | Seed grup yang diizinkan (dipisah koma). Hanya dipakai saat tabel whitelist masih kosong |
 
 > **Keamanan**: Jangan pernah membagikan atau meng-commit file `.env`. Logger bawaan (`lib/logger.js`) juga otomatis menyensor seluruh token/API key agar tidak pernah bocor di konsol maupun `logs/error.log`.
 
@@ -614,7 +616,34 @@ Di akhir, script mencetak **inventaris 36 command khusus owner** dan **matriks p
 4. **Anti restart-loop**: selain cooldown 10 menit, maksimal 3 auto-restart per jam. Setelah batas tercapai, insiden tetap dicatat dengan aksi "ditunda: batas per jam".
 5. **Cara memastikan penyebab server mati**: buka panel **Minecraft → Insiden Server** (atau `/api/minecraft/incidents`). Jika ada `server_down` + `auto_restart`, penyebabnya watchdog; jika kolom aksi kosong dan console Pterodactyl tidak menampilkan "Stopping server", server kemungkinan dihentikan host (OOM/memory limit) — cek grafik RAM di panel dan pertimbangkan menaikkan limit memori.
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 11 — 112 Command Utama)
+### P. Whitelist Grup WhatsApp — Hanya Grup Terdaftar yang Dilayani
+
+Saat bot dipakai di banyak grup, mode whitelist memastikan bot **hanya hidup di grup yang kamu izinkan**. Grup lain diabaikan sepenuhnya: tidak ada balasan, tidak ada XP, antilink, welcome, maupun reaksi — seolah bot tidak ada di sana.
+
+| Perintah (Owner) | Fungsi |
+|---|---|
+| `.grouplist` | Status mode + apakah grup tempat perintah dikirim sudah terdaftar |
+| `.grouplist on` / `.grouplist off` | Aktifkan / matikan mode whitelist (tersimpan di DB, tahan restart) |
+| `.grouplist add` | Izinkan grup tempat perintah ini dikirim |
+| `.grouplist add 120363044556677889@g.us` | Izinkan grup lain dari jauh (angka polos otomatis jadi `@g.us`) |
+| `.grouplist remove [id]` | Cabut izin (tanpa `id` = grup saat ini) |
+| `.grouplist list` | Lihat seluruh grup yang diizinkan |
+
+Alias: `.gwl`, `.wg`, `.grupwhitelist`, `.whitelistgrup`.
+
+**Perilaku penting**
+1. **Chat pribadi (DM) tidak dibatasi** — member tetap bisa `.menu` lewat japri walau mode whitelist aktif.
+2. **Owner tidak bisa terjebak**: perintah pengelolaan (`.grouplist …`) tetap dijalankan owner walau dikirim dari grup yang belum terdaftar, jadi grup baru bisa didaftarkan langsung dari grup itu.
+3. **Daftar disimpan di SQLite** tabel `group_whitelist` (`jid`, `name`, `note`, `added_by`, `added_at`, `updated_at`), status ON/OFF di tabel `settings` kunci `group_whitelist_enabled`. Semua perubahan masuk audit log kategori `group_whitelist` (`.audit`).
+4. **Seed dari `.env`**: isi `GROUP_WHITELIST=120363xxx@g.us,120363yyy@g.us` lalu restart. Seed hanya mengisi saat tabel masih kosong, jadi tidak menimpa pengelolaan manual. Status awal bisa diatur lewat `GROUP_WHITELIST_ENABLED=true`.
+5. **Beda dengan `.whitelist`**: `.whitelist` = sinkronisasi whitelist **Minecraft** (akun yang boleh join server), sedangkan `.grouplist` = gerbang **grup WhatsApp** yang boleh memakai bot. Keduanya berdiri sendiri.
+6. **Uji tanpa WhatsApp**: `npm run verify:whitelist` (31 pemeriksaan normalisasi JID, CRUD, toggle, aturan gate, & seed).
+
+Cara cepat mengambil ID grup: kirim `.grouplist add` dari grup tersebut (ID otomatis terdaftar dan tertulis di balasan), atau salin angka dari tautan undangan grup lalu tambahkan `@g.us`.
+
+---
+
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 11 — 113 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
@@ -645,6 +674,7 @@ Di akhir, script mencetak **inventaris 36 command khusus owner** dan **matriks p
 | **Hiburan & Game** | `.turnamen` (`buat` / `ikut` / `main` / `tebak` / `papan` / `selesai` / `batal`) | Turnamen tebak kata berbayar; pot dibagi 60% / 30% / 10% ke juara |
 | **Owner** | `.bc`, `.bcmc`, `.bcdc`, `.bcall`, `.ya`, `.batal` | Broadcast ke WA / Minecraft / Discord / Semua dengan preview, konfirmasi 30 detik & cooldown 60 detik |
 | **Owner** | `.bridge`, `.start`, `.stop`, `.restart`, `.backup`, `.console`, `.backupdb` | Kelola bridge 2 arah + privasi, kontrol power & backup Pterodactyl, console ber-whitelist aman, & backup DB |
+| **Owner** | `.grouplist` (`on`/`off`/`add`/`remove`/`list`), alias `.gwl`/`.wg` | Whitelist grup WhatsApp: hanya grup terdaftar yang dilayani saat mode aktif |
 | **Owner** | `.ban`, `.unban`, `.banlist`, `.self`, `.public`, `.maintenance` | Blokir/pulihkan user, daftar ban, kontrol Mode Self/Public, & Mode Maintenance berpesan kustom |
 | **Owner** | `.jadwal` (`batal`) | Broadcast terjadwal & tersegmentasi (vip, aktif 7 hari, level 10, akun MC tertaut) |
 | **Owner** | `.lockdown` (`on`/`off`/`status`), `.security`, `.audit` (`verify`) | Bekukan bot darurat, audit postur keamanan 15 pemeriksaan, & verifikasi rantai audit tamper-evident |
@@ -659,7 +689,7 @@ Di akhir, script mencetak **inventaris 36 command khusus owner** dan **matriks p
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (112 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (113 command + pairing code + insiden watchdog + raport mingguan), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
 
 ### Cara Pasang Cipi Panel di VPS (satu perintah)
 
