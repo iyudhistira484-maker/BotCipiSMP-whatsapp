@@ -74,6 +74,8 @@ let pairingFlow = {
   issuedAt: 0,
   socket: null,
 };
+let pairingStage = 'idle';
+let lastConnectionError = null;
 
 /**
  * Daftarkan hook ekstensi untuk modul lintas fase
@@ -984,14 +986,33 @@ function resetPairingFlow() {
 }
 
 /** Tunggu WebSocket siap sebelum minta kode (terlalu dini = kode ditolak WhatsApp) */
-async function waitForSocketOpen(sock, timeoutMs = 15000) {
+/**
+ * Baileys membungkus socket dengan WebSocketClient yang punya properti `isOpen`
+ * (bukan `readyState` seperti WebSocket bawaan). Salah cek di sini membuat
+ * pairing selalu "timeout" walau koneksi sebenarnya siap.
+ */
+function isSocketOpen(sock) {
+  if (!sock || !sock.ws) return false;
+  if (typeof sock.ws.isOpen === 'boolean') return sock.ws.isOpen;
+  if (typeof sock.ws.readyState === 'number') return sock.ws.readyState === 1;
+  return false;
+}
+
+async function waitForSocketOpen(sock, timeoutMs = 12000) {
   const started = Date.now();
   while (Date.now() - started < timeoutMs) {
     if (sock !== activeSock) throw new Error('Koneksi pairing ditutup sebelum kode dibuat.');
-    if (sock?.ws && sock.ws.readyState === 1) return true;
-    await new Promise((resolve) => setTimeout(resolve, 250));
+    if (isSocketOpen(sock)) {
+      // beri jeda singkat agar noise handshake selesai sebelum kirim IQ pairing
+      await new Promise((resolve) => setTimeout(resolve, 400));
+      if (sock !== activeSock) throw new Error('Koneksi pairing ditutup sebelum kode dibuat.');
+      return true;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 200));
   }
-  throw new Error('Koneksi ke WhatsApp belum siap (timeout). Coba lagi.');
+  throw new Error(
+    'Koneksi ke WhatsApp belum terbuka (timeout). Periksa jaringan VPS/firewall, lalu coba lagi.'
+  );
 }
 
 /** Minta kode pairing pada socket yang sudah ada (sekaligus simpan status) */
@@ -1011,6 +1032,7 @@ async function requestPairingCodeOn(sock, phone) {
     issuedAt: Date.now(),
     socket: sock,
   };
+  pairingStage = 'code-issued';
   logger.info('PAIRING', `Kode pairing dibuat untuk ${maskPhone(phone)} (berlaku ~60 detik)`);
   return formatted;
 }
@@ -1147,6 +1169,7 @@ async function requestWaPairing(rawPhone, { force = false } = {}) {
   }
 
   pairingBusy = true;
+  pairingStage = 'requesting';
   try {
     // A. Socket masih hidup dan sesi memang belum terdaftar → kode di socket itu.
     if (!force && activeSock && !credsRegistered) {
@@ -1184,9 +1207,13 @@ async function requestWaPairing(rawPhone, { force = false } = {}) {
     waConnectionStatus = 'pairing';
     pairingRequested = false;
     pairingFlow.source = 'panel';
+    pairingStage = 'creating-socket';
     const sock = await connectWhatsApp({ suppressAutoPairing: true });
+    if (!sock) throw new Error('Bot sedang berhenti / tidak bisa membuat koneksi baru. Coba lagi.');
+    pairingStage = 'waiting-handshake';
     const pairingCode = await requestPairingCodeWithRetry(sock, phone);
     pairingRequested = true;
+    pairingStage = 'code-issued';
 
     logger.info(
       'PAIRING',
@@ -1206,6 +1233,7 @@ async function requestWaPairing(rawPhone, { force = false } = {}) {
     };
   } catch (err) {
     lastPairingError = err.message || String(err);
+    pairingStage = 'failed';
     logger.error('PAIRING', 'Gagal memulai pairing dari Cipi Panel', err);
     return { ok: false, code: 'pairing_failed', error: lastPairingError };
   } finally {
@@ -1338,7 +1366,7 @@ async function connectWhatsApp(options = {}) {
 
       const statusCode = new Boom(lastDisconnect?.error)?.output?.statusCode;
       const reasonMsg = lastDisconnect?.error?.message || 'koneksi terputus';
-      lastPairingError = `[${statusCode || 'unknown'}] ${reasonMsg}`;
+      lastConnectionError = `[${statusCode || 'unknown'}] ${reasonMsg}`;
 
       if (statusCode === DisconnectReason.loggedOut) {
         waConnectionStatus = 'unlinked';
@@ -1595,6 +1623,9 @@ async function startBot() {
             pairingFlow.active && pairingFlow.socket === activeSock && pairingFlow.code
           ),
           lastError: lastPairingError,
+          lastConnectionError,
+          stage: pairingStage,
+          socketOpen: isSocketOpen(activeSock),
           busy: pairingBusy,
           countryCode: config.pairingCountryCode || '62',
         };
@@ -1673,6 +1704,7 @@ module.exports = {
   handleIncomingMessage,
   requestWaPairing,
   normalizePairingPhone,
+  isSocketOpen,
   canReusePairingCode,
   shouldAutoRequestCode,
   registerHook,

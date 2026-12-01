@@ -2485,6 +2485,22 @@
     state.pairingCodeTimer = setInterval(tick, 1000);
   }
 
+  function pairingStageLabel(stage) {
+    const map = {
+      idle: 'idle',
+      requesting: 'meminta kode...',
+      'creating-socket': 'membuat koneksi WhatsApp...',
+      'waiting-handshake': 'menunggu handshake WhatsApp...',
+      'code-issued': 'kode sudah dibuat',
+      failed: 'gagal (lihat error)',
+    };
+    return map[stage] || stage || 'idle';
+  }
+
+  function digitsOnly(jid) {
+    return String(jid || '').split('@')[0].replace(/[^0-9]/g, '');
+  }
+
   function pairingBadgeMeta(status) {
     const map = {
       online: ['badge ok', 'ONLINE', 'ON'],
@@ -2511,17 +2527,20 @@
     const navCount = $('navPairingStatus');
     if (navCount) navCount.textContent = shortLabel;
 
+    const botDigits = digitsOnly(pr.botJid || wa.botJid);
     const rows = [
       ['Koneksi WhatsApp', badgeLabel],
-      ['Nomor Bot', pr.botJid || wa.botJid || 'belum tertaut'],
+      ['Nomor Bot', botDigits || 'belum tertaut'],
       [
         'Sesi Tersimpan',
         pr.sessionFiles ? `${pr.sessionFiles} file di ./${pr.sessionDir || 'session'}` : `belum ada ./${pr.sessionDir || 'session'}`,
       ],
       ['Kredensial Terdaftar', pr.credsRegistered ? 'ya (sesi lama aktif)' : 'belum — siap pairing'],
+      ['Socket Terbuka', pr.socketOpen ? 'ya (siap kirim permintaan)' : 'belum terbuka'],
       ['Kode Terakhir', pr.pairingCode || wa.pairingCode || '-'],
-      ['Proses Pairing', pr.busy ? 'sedang membuat kode...' : 'idle'],
-      ['Error Terakhir', pr.lastError || '-'],
+      ['Proses Pairing', pr.busy ? pairingStageLabel(pr.stage) : 'idle'],
+      ['Error Pairing', pr.lastError || '-'],
+      ['Error Koneksi WA', pr.lastConnectionError || '-'],
       ['Mode Panel', pr.available === false ? 'standalone (bukan proses bot)' : 'terhubung ke proses bot'],
     ];
     const kv = $('pairingStatusKv');
@@ -2538,7 +2557,7 @@
     if (box) {
       if (pr.pairingCode) {
         box.classList.remove('hidden');
-        box.textContent = `Pairing Code${pr.botJid ? ` (+${pr.botJid})` : ''}: ${pr.pairingCode}`;
+        box.textContent = `Pairing Code${botDigits ? ` (+${botDigits})` : ''}: ${pr.pairingCode}`;
         $('btnWaPairingCopy')?.classList.remove('hidden');
       } else if (wa.status === 'online') {
         box.classList.add('hidden');

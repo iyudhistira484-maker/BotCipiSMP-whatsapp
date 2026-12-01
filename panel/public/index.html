@@ -650,6 +650,7 @@
                     <li>Tutup semua WhatsApp Web / sesi tertaut lain di HP bot bila muncul pesan "perangkat lain sedang menautkan".</li>
                     <li>Pastikan hanya <b>satu</b> proses bot berjalan (<code>pm2 list</code>) — dua instance membuat kode saling menghanguskan.</li>
                     <li>Kalau muncul <code>401</code>/<code>loggedOut</code> atau "session invalid", centang <b>reset sesi</b> lalu minta kode baru.</li>
+                    <li>Masih timeout? Pakai jalur terminal: isi <code>PAIRING_NUMBER=628...</code> di <code>.env</code>, jalankan <code>pm2 restart cipismp-wa-bot --update-env</code>, lalu lihat kodenya di <code>pm2 logs cipismp-wa-bot</code>.</li>
                   </ol>
                 </div>
               </div>
