@@ -998,6 +998,39 @@ function resetPairingFlow() {
   pairingFlow = { active: false, source: null, phone: null, code: null, issuedAt: 0, socket: null };
 }
 
+/**
+ * JEBAKAN BAILEYS — akar masalah "kode pairing selalu ditolak WhatsApp".
+ *
+ * requestPairingCode() MENULIS `creds.me` (dan `creds.pairingCode`) ke disk
+ * walaupun perangkat belum pernah tertaut. Saat koneksi berikutnya (restart bot,
+ * pm2 restart, atau sesi dipakai ulang), validateConnection() melihat `creds.me`
+ * sudah ada sehingga memilih jalur LOGIN, bukan REGISTRASI:
+ *
+ *   if (!creds.me) node = generateRegistrationNode(creds, config)   // benar
+ *   else           node = generateLoginNode(creds.me.id, config)    // SALAH di sini
+ *
+ * Server lalu memperlakukan kita sebagai perangkat lama yang kredensialnya tidak
+ * dikenal, sehingga permintaan kode pairing baru DITOLAK walau kodenya benar dan
+ * belum kedaluwarsa. Kode pairing hanya sah pada alur registrasi.
+ *
+ * Fungsi ini membuang sisa percobaan gagal itu. Kunci identitas (noiseKey,
+ * signedIdentityKey, pairingEphemeralKeyPair, registrationId) TIDAK dihapus,
+ * jadi kode baru tetap bisa dibuat tanpa menghapus folder session manual.
+ */
+function clearStalePairingCreds(creds) {
+  if (!creds || creds.registered) return false;
+  let changed = false;
+  if (creds.me) {
+    delete creds.me;
+    changed = true;
+  }
+  if (creds.pairingCode) {
+    delete creds.pairingCode;
+    changed = true;
+  }
+  return changed;
+}
+
 /** Tunggu WebSocket siap sebelum minta kode (terlalu dini = kode ditolak WhatsApp) */
 /**
  * Baileys membungkus socket dengan WebSocketClient yang punya properti `isOpen`
@@ -1331,6 +1364,20 @@ async function connectWhatsApp(options = {}) {
 
   const { state, saveCreds } = await useMultiFileAuthState(config.paths.session);
 
+  // Buang sisa percobaan pairing yang gagal (lihat clearStalePairingCreds).
+  // Tanpa ini, semua kode pairing baru akan ditolak WhatsApp setelah restart.
+  if (clearStalePairingCreds(state.creds)) {
+    logger.warn(
+      'PAIRING',
+      'Sisa pairing gagal (me/pairingCode) dibersihkan dari sesi — WhatsApp akan memakai jalur registrasi, bukan login.'
+    );
+    try {
+      await saveCreds();
+    } catch (err) {
+      logger.warn('PAIRING', 'Gagal menyimpan sesi yang sudah dibersihkan', err);
+    }
+  }
+
   let version = undefined;
   if (config.waWebVersion) {
     version = config.waWebVersion;
@@ -1420,7 +1467,9 @@ async function connectWhatsApp(options = {}) {
           return;
         }
 
-        const formattedCode = await requestPairingCodeOn(sock, phone);
+        // Tunggu socket benar-benar terbuka: di VPS handshake sering butuh
+        // >2,8 detik, dan permintaan kode terlalu dini ditolak WhatsApp.
+        const formattedCode = await requestPairingCodeWithRetry(sock, phone, 3, 2500);
 
         console.log('\n' +
           renderBox('ᴋᴏᴅᴇ ᴘᴀɪʀɪɴɢ ᴡʜᴀᴛsᴀᴘᴘ', [
@@ -1829,6 +1878,7 @@ module.exports = {
   startQrPairingSession,
   normalizePairingPhone,
   isSocketOpen,
+  clearStalePairingCreds,
   canReusePairingCode,
   shouldAutoRequestCode,
   registerHook,

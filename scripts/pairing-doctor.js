@@ -120,6 +120,13 @@ function readCredsState() {
       if (creds.pairingCode && !creds.registered) {
         warn('creds masih menyimpan pairingCode lama — QR tidak akan muncul sampai session diarsipkan/reset.');
       }
+      if (creds.meId && !creds.registered) {
+        fail(
+          'creds menyimpan `me` padahal belum terdaftar — ini membuat Baileys memakai jalur LOGIN, bukan REGISTRASI, sehingga kode pairing SELALU ditolak WhatsApp.'
+        );
+        lines.push('        Perbaikan: restart bot versi ini (sisa me/pairingCode dibersihkan otomatis saat konek),');
+        lines.push('        atau jalankan: rm -f session/creds.json lalu pairing ulang.');
+      }
     }
   }
 
