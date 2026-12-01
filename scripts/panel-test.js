@@ -295,6 +295,9 @@ async function main() {
       botJid: '62811000999@s.whatsapp.net',
       pairingCode: null,
       lastError: null,
+      lastConnectionError: null,
+      stage: 'idle',
+      socketOpen: true,
       busy: false,
     }),
     reloadCommands: () => {
@@ -446,6 +449,8 @@ async function main() {
     assert.equal(pairStatus.status, 200);
     assert.equal(pairStatus.data.pairing.available, true, 'bridge bot harus siap pairing');
     assert.equal(pairStatus.data.pairing.sessionDir, 'session');
+    assert.equal(pairStatus.data.pairing.socketOpen, true, 'status socket harus dilaporkan');
+    assert.equal(pairStatus.data.pairing.stage, 'idle', 'panggung pairing harus dilaporkan');
     assert.equal(pairStatus.data.wa.status, waStatus);
 
     const pairBad = await req('/api/runtime/pairing', { method: 'POST', body: { phone: '12' } });

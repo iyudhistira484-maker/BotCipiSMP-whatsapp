@@ -26,6 +26,7 @@ process.env.PAIRING_COUNTRY_CODE = '62';
 
 const {
   normalizePairingPhone,
+  isSocketOpen,
   canReusePairingCode,
   shouldAutoRequestCode,
   requestWaPairing,
@@ -74,6 +75,18 @@ function eq(actual, expected, label) {
     const sock = { id: 'a' };
     const flow = { active: true, code: 'ABCD-1234', phone: '6281234567890', issuedAt: now - 1000, socket: sock };
     eq(fiturPairing.canReusePairingCode(flow, { phone: '6281234567890', sock }), true, 'reuse');
+  });
+
+  // Regresi bug nyata: Baileys memakai `ws.isOpen`, bukan `ws.readyState`.
+  check('Socket dianggap terbuka saat ws.isOpen = true (Baileys v7)', () =>
+    eq(isSocketOpen({ ws: { isOpen: true } }), true, 'isOpen'));
+  check('Socket tertutup saat ws.isOpen = false', () =>
+    eq(isSocketOpen({ ws: { isOpen: false } }), false, 'isOpen'));
+  check('Kompatibel dengan ws.readyState = 1 (mock/versi lain)', () =>
+    eq(isSocketOpen({ ws: { readyState: 1 } }), true, 'readyState'));
+  check('Socket tanpa ws dianggap belum siap', () => {
+    eq(isSocketOpen(null), false, 'null');
+    eq(isSocketOpen({}), false, 'tanpa ws');
   });
 
   const SOCK_A = { id: 'A' };
