@@ -38,3 +38,6 @@ logs/
 tmp/
 .DS_Store
 Unselected files/
+
+# Hasil build panel mandiri (dibuat oleh npm run panel:build)
+panel/public/panel-standalone.html

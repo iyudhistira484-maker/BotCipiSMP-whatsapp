@@ -272,7 +272,7 @@
     const listEl = $('cmdPaletteList');
     if (!listEl) return;
     if (!paletteFiltered.length) {
-      listEl.innerHTML = `<div style="padding:18px 12px; text-align:center; color:var(--text-muted); font-size:12px;">No matching view or operator action.</div>`;
+      listEl.innerHTML = `<div class="palette-empty">Tidak ada menu atau aksi operator yang cocok.</div>`;
       return;
     }
     listEl.innerHTML = paletteFiltered
@@ -1013,8 +1013,8 @@
 
         return (
           `<tr>` +
-          `<td class="mono cell-nowrap" style="font-weight:600;">.${escapeHtml(c.name)}</td>` +
-          `<td class="mono" style="color:var(--text-muted);">${escapeHtml((c.aliases || []).slice(0, 4).join(', ') || '-')}</td>` +
+          `<td class="mono cell-nowrap cell-strong">.${escapeHtml(c.name)}</td>` +
+          `<td class="mono cell-muted">${escapeHtml((c.aliases || []).slice(0, 4).join(', ') || '-')}</td>` +
           `<td class="cell-nowrap"><span class="badge">${escapeHtml(c.category)}</span></td>` +
           `<td class="mono cell-nowrap">${c.cooldown}s</td>` +
           `<td class="cell-nowrap"><div class="badge-group">${scopes.join('')}</div></td>` +
@@ -1080,7 +1080,7 @@
     const tbody = $('usersTableBody');
     if (!listData.users.length) {
       tbody.innerHTML =
-        `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:20px;">` +
+        `<tr><td colspan="6" class="empty-row">` +
         `Database SQLite belum memiliki user terdaftar. User otomatis tercatat saat mengirim chat ke bot, atau daftarkan nomor secara manual di kolom atas.` +
         `</td></tr>`;
       return;
@@ -1095,9 +1095,9 @@
 
         return (
           `<tr class="clickable" data-user-jid="${escapeHtml(u.jid)}">` +
-          `<td class="cell-nowrap"><div style="font-weight:500;">${escapeHtml(u.name)}</div><div class="mono" style="font-size:11px; color:var(--text-muted);">+${escapeHtml(u.phone)}</div></td>` +
+          `<td class="cell-nowrap"><div class="cell-name">${escapeHtml(u.name)}</div><div class="mono cell-sub">+${escapeHtml(u.phone)}</div></td>` +
           `<td class="mono cell-nowrap">${escapeHtml(u.mcUsername || '-')}</td>` +
-          `<td class="mono cell-nowrap">Lv.${u.level} <span style="color:var(--text-muted);">(${formatNumber(u.xp)} XP)</span></td>` +
+          `<td class="mono cell-nowrap">Lv.${u.level} <span class="cell-muted">(${formatNumber(u.xp)} XP)</span></td>` +
           `<td class="mono cell-nowrap">${formatNumber(u.balance)}</td>` +
           `<td class="mono cell-nowrap">${formatNumber(u.bank)}</td>` +
           `<td class="cell-nowrap"><div class="badge-group">${badges.join('')}</div></td>` +
@@ -1137,7 +1137,7 @@
     const data = await api('/api/community');
     const tbody = $('ticketsTableBody');
     if (!data.tickets.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:18px;">Belum ada tiket masuk (.lapor) di SQLite.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-row">Belum ada tiket masuk (.lapor) di SQLite.</td></tr>`;
       return;
     }
 
@@ -1146,7 +1146,7 @@
         const isOpen = t.status === 'open';
         return (
           `<tr>` +
-          `<td class="mono cell-nowrap" style="font-weight:600;">${escapeHtml(t.ticketNo)}<div style="font-weight:400; font-size:10.5px; color:var(--text-muted);">${escapeHtml(t.userName)}</div></td>` +
+          `<td class="mono cell-nowrap" style="font-weight:600;">${escapeHtml(t.ticketNo)}<div class="cell-sub">${escapeHtml(t.userName)}</div></td>` +
           `<td class="cell-nowrap"><span class="badge">${escapeHtml(t.category || 'umum')}</span></td>` +
           `<td class="cell-desc">${escapeHtml(t.subject || t.message)}</td>` +
           `<td class="cell-nowrap"><span class="badge ${isOpen ? 'warn' : 'ok'}">${escapeHtml(t.status.toUpperCase())}</span></td>` +
@@ -1208,7 +1208,7 @@
 
     const tbody = $('backupsTableBody');
     if (!data.backups.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:16px;">Belum ada snapshot di folder backups/. Klik "Create Snapshot" di atas untuk membuat backup SQLite.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-row">Belum ada snapshot di folder backups/. Klik "Create Snapshot" di atas untuk membuat backup SQLite.</td></tr>`;
       return;
     }
 
@@ -1219,7 +1219,7 @@
           `<tr>` +
           `<td class="mono cell-nowrap">${escapeHtml(b.name)}${b.encrypted ? ' <span class="badge accent">ENC</span>' : ''}</td>` +
           `<td class="mono cell-nowrap">${formatBytes(b.bytes)}</td>` +
-          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(b.sha256Short)}</td>` +
+          `<td class="mono cell-nowrap cell-muted">${escapeHtml(b.sha256Short)}</td>` +
           `<td class="mono cell-nowrap">${escapeHtml(b.createdWib)}</td>` +
           `<td class="cell-nowrap"><a class="btn btn-sm" href="/api/backups/download?file=${encodeURIComponent(b.name)}${tokenParam}">${b.encrypted ? 'Download .enc' : 'Download .db'}</a></td>` +
           `<td class="cell-nowrap"><button type="button" class="btn btn-sm btn-restore" data-backup="${escapeHtml(b.name)}">Restore</button></td>` +
@@ -1233,7 +1233,7 @@
     const data = await api(`/api/audit?limit=80&category=${encodeURIComponent(cat)}`);
     const auditBody = $('auditTableBody');
     if (!data.logs.length) {
-      auditBody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">No audit records matching filter.</td></tr>`;
+      auditBody.innerHTML = `<tr><td colspan="5" class="empty-row">Tidak ada catatan audit yang cocok dengan filter.</td></tr>`;
       return;
     }
 
@@ -1241,7 +1241,7 @@
       .map(
         (l) =>
           `<tr>` +
-          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(l.timeWib || '-')}</td>` +
+          `<td class="mono cell-nowrap cell-muted">${escapeHtml(l.timeWib || '-')}</td>` +
           `<td class="cell-nowrap"><span class="badge">${escapeHtml(l.category || 'system')}</span></td>` +
           `<td class="mono cell-nowrap">${escapeHtml(l.actorJid || l.actor_jid || '-')}</td>` +
           `<td class="cell-nowrap"><span class="badge accent">${escapeHtml(l.action)}</span></td>` +
@@ -1269,14 +1269,14 @@
 
     const tbody = $('incidentsTableBody');
     if (!data.incidents.length) {
-      tbody.innerHTML = `<tr><td colspan="6" style="text-align:center; color:var(--text-muted); padding:14px;">Belum ada insiden tercatat.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="6" class="empty-row">Belum ada insiden tercatat.</td></tr>`;
       return;
     }
     tbody.innerHTML = data.incidents
       .map(
         (inc) =>
           `<tr>` +
-          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(formatTimeShort({ timestamp: inc.detectedAt }))}</td>` +
+          `<td class="mono cell-nowrap cell-muted">${escapeHtml(formatTimeShort({ timestamp: inc.detectedAt }))}</td>` +
           `<td class="cell-nowrap"><span class="badge">${escapeHtml(inc.kind)}</span></td>` +
           `<td class="cell-nowrap"><span class="badge ${inc.severity === 'critical' ? 'danger' : 'accent'}">${escapeHtml(inc.severity)}</span></td>` +
           `<td>${escapeHtml(inc.message)}</td>` +
@@ -1303,7 +1303,7 @@
   function renderSessions(sessions, currentJti) {
     const tbody = $('sessionsTableBody');
     if (!sessions || !sessions.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">Belum ada sesi tercatat.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-row">Belum ada sesi tercatat.</td></tr>`;
       return;
     }
     tbody.innerHTML = sessions
@@ -1312,9 +1312,9 @@
         const status = sess.revoked ? 'revoked' : isCurrent ? 'this device' : 'active';
         return (
           `<tr>` +
-          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(formatTimeShort({ timestamp: sess.lastSeen }))}</td>` +
+          `<td class="mono cell-nowrap cell-muted">${escapeHtml(formatTimeShort({ timestamp: sess.lastSeen }))}</td>` +
           `<td class="mono cell-nowrap">${escapeHtml(sess.ip || '-')}</td>` +
-          `<td class="mono" style="max-width:320px; overflow:hidden; text-overflow:ellipsis;">${escapeHtml((sess.userAgent || '-').slice(0, 90))}</td>` +
+          `<td class="mono cell-truncate">${escapeHtml((sess.userAgent || '-').slice(0, 90))}</td>` +
           `<td class="cell-nowrap"><span class="badge ${sess.revoked ? '' : 'accent'}">${escapeHtml(status)}</span></td>` +
           `<td class="cell-nowrap">${
             sess.revoked ? '' : `<button type="button" class="btn btn-sm btn-revoke-session" data-jti="${escapeHtml(sess.jti)}">Revoke</button>`
@@ -1328,17 +1328,17 @@
   function renderTerminalAudit(entries) {
     const tbody = $('terminalAuditTableBody');
     if (!entries || !entries.length) {
-      tbody.innerHTML = `<tr><td colspan="5" style="text-align:center; color:var(--text-muted); padding:14px;">Belum ada aktivitas terminal.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="5" class="empty-row">Belum ada aktivitas terminal.</td></tr>`;
       return;
     }
     tbody.innerHTML = entries
       .map(
         (entry) =>
           `<tr>` +
-          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(formatTimeShort({ timestamp: entry.createdAt }))}</td>` +
+          `<td class="mono cell-nowrap cell-muted">${escapeHtml(formatTimeShort({ timestamp: entry.createdAt }))}</td>` +
           `<td class="cell-nowrap"><span class="badge">${escapeHtml(entry.source)}</span></td>` +
           `<td class="mono cell-nowrap">${escapeHtml(entry.actorJid || '-')}</td>` +
-          `<td class="mono" style="max-width:420px; overflow:hidden; text-overflow:ellipsis;">${escapeHtml(entry.command)}</td>` +
+          `<td class="mono cell-truncate-lg">${escapeHtml(entry.command)}</td>` +
           `<td class="cell-nowrap">${
             entry.blocked ? '<span class="badge danger">blocked</span>' : escapeHtml(entry.exitCode === null || entry.exitCode === undefined ? '-' : String(entry.exitCode))
           }</td>` +
@@ -2282,7 +2282,7 @@
       : allProcs;
 
     if (!filtered.length) {
-      tbody.innerHTML = `<tr><td colspan="8" style="text-align:center; color:var(--text-muted); padding:14px;">No matching host processes.</td></tr>`;
+      tbody.innerHTML = `<tr><td colspan="8" class="empty-row">Tidak ada proses host yang cocok.</td></tr>`;
       return;
     }
 
@@ -2300,7 +2300,7 @@
           `<td class="mono cell-nowrap">${Number(p.cpuPct || 0).toFixed(1)}%</td>` +
           `<td class="mono cell-nowrap">${Number(p.memPct || 0).toFixed(1)}%</td>` +
           `<td class="mono cell-nowrap">${Number(p.rssMb || 0).toFixed(1)} MB</td>` +
-          `<td class="mono cell-nowrap" style="color:var(--text-muted);">${escapeHtml(p.elapsed)}</td>` +
+          `<td class="mono cell-nowrap cell-muted">${escapeHtml(p.elapsed)}</td>` +
           `<td class="mono" title="${escapeHtml(p.args)}">${escapeHtml(p.args || p.command)}</td>` +
           `<td class="cell-nowrap">${actionCell}</td>` +
           `</tr>`
@@ -2397,7 +2397,7 @@
     if (disksEl) {
       const disks = vps.disks || [];
       if (!disks.length) {
-        disksEl.innerHTML = `<div style="color:var(--text-muted); font-size:12.5px;">No mounted block filesystems detected.</div>`;
+        disksEl.innerHTML = `<div class="empty-note">Tidak ada block filesystem ter-mount.</div>`;
       } else {
         disksEl.innerHTML = disks
           .map((d) => {
@@ -2560,7 +2560,7 @@
       const secs = Math.ceil(left / 1000);
       el.classList.remove('hidden');
       if (left <= 0) {
-        el.style.color = 'var(--danger, #ff6b81)';
+        el.dataset.tone = 'danger';
         el.textContent = 'Kode kedaluwarsa — klik "Minta Kode Pairing" lagi lalu masukkan kode yang baru.';
         if (state.pairingCodeTimer) {
           clearInterval(state.pairingCodeTimer);
@@ -2568,7 +2568,7 @@
         }
         return;
       }
-      el.style.color = secs <= 15 ? 'var(--danger, #ff6b81)' : 'var(--text-muted)';
+      el.dataset.tone = secs <= 15 ? 'danger' : secs <= 30 ? 'warn' : 'muted';
       el.textContent = `Berlaku ${secs} detik lagi (total ${Math.round(ttl / 1000)} detik) — masukkan ke WhatsApp sekarang.`;
     };
     tick();
@@ -2651,10 +2651,19 @@
     if (box) {
       if (pr.pairingCode) {
         box.classList.remove('hidden');
-        box.textContent = `Pairing Code${botDigits ? ` (+${botDigits})` : ''}: ${pr.pairingCode}`;
+        box.dataset.code = String(pr.pairingCode).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+        const valueEl = box.querySelector('.pairing-code-value');
+        if (valueEl) valueEl.textContent = pr.pairingCode;
+        const metaEl = box.querySelector('.pairing-code-meta');
+        if (metaEl) {
+          metaEl.textContent = botDigits
+            ? `Nomor +${botDigits} — masukkan tanpa tanda hubung di WhatsApp, Perangkat Tertaut.`
+            : 'Masukkan tanpa tanda hubung di WhatsApp, Perangkat Tertaut.';
+        }
         $('btnWaPairingCopy')?.classList.remove('hidden');
       } else if (wa.status === 'online') {
         box.classList.add('hidden');
+        delete box.dataset.code;
         $('btnWaPairingCopy')?.classList.add('hidden');
       }
     }
@@ -2670,8 +2679,7 @@
       return;
     }
     el.classList.remove('hidden');
-    el.style.color =
-      tone === 'error' ? 'var(--danger, #ff6b81)' : tone === 'ok' ? 'var(--ok, #4ade80)' : 'var(--text-muted)';
+    el.dataset.tone = tone === 'error' || tone === 'ok' ? tone : 'muted';
     el.textContent = message;
   }
 
@@ -2737,7 +2745,8 @@
 
   async function copyPairingCode() {
     const box = $('waPairingCodeBox');
-    const text = (box?.textContent || '').replace(/^.*?:\s*/, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
+    const source = box?.dataset.code || box?.querySelector('.pairing-code-value')?.textContent || '';
+    const text = String(source).replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
