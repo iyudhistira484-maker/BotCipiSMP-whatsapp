@@ -112,6 +112,13 @@ Kalau nomor bot ter-logout (`401` / "pairing keputus"), tidak perlu hapus folder
 4. Di HP: WhatsApp → Perangkat Tertaut → **Tautkan perangkat** → **Tautkan dengan nomor telepon**, masukkan kode sebelum kedaluwarsa (~60 detik).
 5. Status di panel berubah menjadi **ONLINE** dan bot langsung dipakai — tanpa restart PM2.
 
+> **Supaya kode tidak "gagal terus":**
+> - Nomor boleh diawali `0` (otomatis dikonversi pakai `PAIRING_COUNTRY_CODE`, default `62`), tapi harus nomor HP yang **aktif** di WhatsApp.
+> - Kode hanya berlaku **60 detik** — panel menampilkan hitungan waktu. Kalau habis, minta kode baru; jangan ketik kode lama.
+> - **Jangan** minta kode berulang saat kode masih hidup: setiap kode baru otomatis menghanguskan kode lama. Sistem memakai ulang kode yang masih berlaku (klik ganda aman).
+> - Auto-pairing saat start tidak akan menabrak kode dari panel, dan alasan penolakan WhatsApp (`401`, `Connection Failure`, dll) tampil di kolom *Error Terakhir* panel.
+> - Kalau WhatsApp menolak menautkan, tutup dulu semua WhatsApp Web/sesi tertaut lain di HP bot, lalu ulangi dengan opsi **reset sesi**.
+
 > Menu ini butuh panel yang berjalan **di dalam proses bot** (PM2 `cipismp-wa-bot` / `npm start`). Kalau panel dijalankan terpisah dengan `npm run panel`, menunya menampilkan mode *standalone* dan kode pairing harus diminta dari terminal bot.
 
 ---

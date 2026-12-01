@@ -64,6 +64,17 @@ let latestPairingCode = null;
 let lastPairingError = null;
 let pairingBusy = false;
 
+/** Kode pairing WhatsApp hanya berlaku ~60 detik; jangan pernah buat kode kedua saat masih hidup. */
+const PAIRING_CODE_TTL_MS = 60 * 1000;
+let pairingFlow = {
+  active: false,
+  source: null,
+  phone: null,
+  code: null,
+  issuedAt: 0,
+  socket: null,
+};
+
 /**
  * Daftarkan hook ekstensi untuk modul lintas fase
  */
@@ -929,6 +940,60 @@ function formatPairingCode(rawCode) {
   return rawCode && rawCode.length === 8 ? `${rawCode.slice(0, 4)}-${rawCode.slice(4)}` : rawCode;
 }
 
+/**
+ * Normalisasi nomor ke format internasional (E.164 tanpa +).
+ * `08123456789` & `+62 812-3456-7890` → `6281234567890`.
+ */
+function normalizePairingPhone(raw, countryCode = config.pairingCountryCode || '62') {
+  const cc = String(countryCode || '62').replace(/[^0-9]/g, '') || '62';
+  let digits = String(raw || '').replace(/[^0-9]/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('00')) digits = digits.replace(/^0+/, '');
+  if (digits.startsWith('0')) digits = cc + digits.replace(/^0+/, '');
+  if (digits.startsWith(`0${cc}`)) digits = digits.replace(/^0+/, '');
+  if (digits.length < 10 || digits.length > 15) return '';
+  return digits;
+}
+
+/** Samarkan nomor untuk log/panel */
+function maskPhone(phone) {
+  const digits = String(phone || '');
+  if (digits.length <= 6) return digits;
+  return `${digits.slice(0, 4)}****${digits.slice(-3)}`;
+}
+
+/** Boleh minta kode otomatis saat start? (jangan tabrak pairing dari panel) */
+function shouldAutoRequestCode({ registered, pairingRequestedFlag, suppressAutoPairing, flowSource }) {
+  if (registered) return false;
+  if (pairingRequestedFlag) return false;
+  if (suppressAutoPairing) return false;
+  if (flowSource === 'panel') return false;
+  return true;
+}
+
+/** Pakai ulang kode yang masih hidup (klik ganda tidak boleh menghanguskan kode) */
+function canReusePairingCode(flow, { phone, sock, force = false, now = Date.now(), ttl = PAIRING_CODE_TTL_MS }) {
+  if (force || !flow || !flow.active || !flow.code) return false;
+  if (flow.phone !== phone) return false;
+  if (flow.socket !== sock) return false;
+  return now - flow.issuedAt < ttl;
+}
+
+function resetPairingFlow() {
+  pairingFlow = { active: false, source: null, phone: null, code: null, issuedAt: 0, socket: null };
+}
+
+/** Tunggu WebSocket siap sebelum minta kode (terlalu dini = kode ditolak WhatsApp) */
+async function waitForSocketOpen(sock, timeoutMs = 15000) {
+  const started = Date.now();
+  while (Date.now() - started < timeoutMs) {
+    if (sock !== activeSock) throw new Error('Koneksi pairing ditutup sebelum kode dibuat.');
+    if (sock?.ws && sock.ws.readyState === 1) return true;
+    await new Promise((resolve) => setTimeout(resolve, 250));
+  }
+  throw new Error('Koneksi ke WhatsApp belum siap (timeout). Coba lagi.');
+}
+
 /** Minta kode pairing pada socket yang sudah ada (sekaligus simpan status) */
 async function requestPairingCodeOn(sock, phone) {
   if (!sock || typeof sock.requestPairingCode !== 'function') {
@@ -938,11 +1003,21 @@ async function requestPairingCodeOn(sock, phone) {
   const formatted = formatPairingCode(rawCode);
   latestPairingCode = formatted;
   lastPairingError = null;
+  pairingFlow = {
+    active: true,
+    source: pairingFlow.source || 'panel',
+    phone,
+    code: formatted,
+    issuedAt: Date.now(),
+    socket: sock,
+  };
+  logger.info('PAIRING', `Kode pairing dibuat untuk ${maskPhone(phone)} (berlaku ~60 detik)`);
   return formatted;
 }
 
 /** Coba minta kode beberapa kali (socket baru butuh waktu handshake) */
-async function requestPairingCodeWithRetry(sock, phone, attempts = 8, delayMs = 1200) {
+async function requestPairingCodeWithRetry(sock, phone, attempts = 3, delayMs = 2000) {
+  await waitForSocketOpen(sock);
   let lastErr = null;
   for (let i = 0; i < attempts; i += 1) {
     if (sock !== activeSock) throw new Error('Koneksi pairing ditutup sebelum kode dibuat.');
@@ -950,7 +1025,7 @@ async function requestPairingCodeWithRetry(sock, phone, attempts = 8, delayMs = 
       return await requestPairingCodeOn(sock, phone);
     } catch (err) {
       lastErr = err;
-      await new Promise((resolve) => setTimeout(resolve, delayMs));
+      if (i < attempts - 1) await new Promise((resolve) => setTimeout(resolve, delayMs));
     }
   }
   throw lastErr || new Error('Gagal meminta kode pairing.');
@@ -1018,9 +1093,14 @@ function archiveSessionDir() {
  * - Sesi mati / rusak / `force`           → arsipkan sesi lama, buat socket baru, minta kode.
  */
 async function requestWaPairing(rawPhone, { force = false } = {}) {
-  const phone = String(rawPhone || '').replace(/[^0-9]/g, '');
-  if (phone.length < 8 || phone.length > 16) {
-    return { ok: false, code: 'invalid_phone', error: 'Nomor tidak valid. Contoh: 6281234567890' };
+  const phone = normalizePairingPhone(rawPhone);
+  if (!phone) {
+    return {
+      ok: false,
+      code: 'invalid_phone',
+      error:
+        'Nomor tidak valid. Pakai format internasional tanpa + dan tanpa 0 depan, contoh: 6281234567890 (nomor WhatsApp yang aktif di HP).',
+    };
   }
   if (pairingBusy) {
     return { ok: false, code: 'busy', error: 'Permintaan kode lain sedang diproses, tunggu sebentar.' };
@@ -1045,13 +1125,44 @@ async function requestWaPairing(rawPhone, { force = false } = {}) {
     };
   }
 
+  // Kode lama yang masih hidup dipakai ulang: membuat kode baru akan menghanguskan kode yang sedang diketik.
+  if (
+    canReusePairingCode(pairingFlow, {
+      phone,
+      sock: pairingFlow.socket,
+      force,
+    }) &&
+    pairingFlow.socket === activeSock
+  ) {
+    return {
+      ok: true,
+      pairingCode: pairingFlow.code,
+      phone,
+      via: 'cached',
+      reset: false,
+      issuedAt: pairingFlow.issuedAt,
+      expiresAt: pairingFlow.issuedAt + PAIRING_CODE_TTL_MS,
+      reuse: true,
+    };
+  }
+
   pairingBusy = true;
   try {
     // A. Socket masih hidup dan sesi memang belum terdaftar → kode di socket itu.
     if (!force && activeSock && !credsRegistered) {
       try {
+        pairingFlow.source = 'panel';
         const pairingCode = await requestPairingCodeOn(activeSock, phone);
-        return { ok: true, pairingCode, phone, via: 'existing', reset: false };
+        pairingRequested = true; // cegah auto-pairing meminta kode kedua
+        return {
+          ok: true,
+          pairingCode,
+          phone,
+          via: 'existing',
+          reset: false,
+          issuedAt: pairingFlow.issuedAt,
+          expiresAt: pairingFlow.issuedAt + PAIRING_CODE_TTL_MS,
+        };
       } catch (err) {
         lastPairingError = err.message || String(err);
         logger.warn('PAIRING', `Kode pada socket aktif gagal (${lastPairingError}), mencoba sesi baru...`);
@@ -1066,16 +1177,22 @@ async function requestWaPairing(rawPhone, { force = false } = {}) {
       reconnectTimer = null;
     }
     closeActiveSocket();
+    resetPairingFlow();
     let archived = null;
     if (mustReset) archived = archiveSessionDir();
 
     waConnectionStatus = 'pairing';
+    pairingRequested = false;
+    pairingFlow.source = 'panel';
     const sock = await connectWhatsApp({ suppressAutoPairing: true });
     const pairingCode = await requestPairingCodeWithRetry(sock, phone);
+    pairingRequested = true;
 
     logger.info(
       'PAIRING',
-      `Kode pairing baru untuk +${phone} dibuat dari Cipi Panel${mustReset ? ' (sesi lama diarsipkan)' : ''}`
+      `Kode pairing baru untuk ${maskPhone(phone)} dibuat dari Cipi Panel${
+        mustReset ? ' (sesi lama diarsipkan)' : ''
+      }`
     );
     return {
       ok: true,
@@ -1084,6 +1201,8 @@ async function requestWaPairing(rawPhone, { force = false } = {}) {
       via: 'fresh',
       reset: mustReset,
       archived: archived ? path.basename(archived) : null,
+      issuedAt: pairingFlow.issuedAt,
+      expiresAt: pairingFlow.issuedAt + PAIRING_CODE_TTL_MS,
     };
   } catch (err) {
     lastPairingError = err.message || String(err);
@@ -1140,14 +1259,19 @@ async function connectWhatsApp(options = {}) {
   sock.ev.on('creds.update', saveCreds);
 
   // Proses Pairing Code otomatis bila sesi belum terdaftar
-  if (!sock.authState.creds.registered && !pairingRequested && !options.suppressAutoPairing) {
+  if (
+    shouldAutoRequestCode({
+      registered: Boolean(sock.authState.creds.registered),
+      pairingRequestedFlag: pairingRequested,
+      suppressAutoPairing: Boolean(options.suppressAutoPairing),
+      flowSource: pairingFlow.active ? pairingFlow.source : null,
+    })
+  ) {
     pairingRequested = true;
     setTimeout(async () => {
       try {
         const cliArg = process.argv.find((a) => a.startsWith('--pairing='));
-        let phone = cliArg
-          ? cliArg.split('=')[1].replace(/[^0-9]/g, '')
-          : config.pairingNumber;
+        let phone = normalizePairingPhone(cliArg ? cliArg.split('=')[1] : config.pairingNumber);
 
         if (!phone) {
           phone = await promptPairingPhoneInteractive();
@@ -1193,6 +1317,8 @@ async function connectWhatsApp(options = {}) {
       pairingRequested = false;
       waConnectionStatus = 'online';
       latestPairingCode = null;
+      resetPairingFlow();
+      lastPairingError = null;
       const botUser = normalizeUserJid(sock.user?.id || '');
       logger.info('WA', `Terhubung ke WhatsApp sebagai ${botUser || config.botName} ♡`);
 
@@ -1212,6 +1338,7 @@ async function connectWhatsApp(options = {}) {
 
       const statusCode = new Boom(lastDisconnect?.error)?.output?.statusCode;
       const reasonMsg = lastDisconnect?.error?.message || 'koneksi terputus';
+      lastPairingError = `[${statusCode || 'unknown'}] ${reasonMsg}`;
 
       if (statusCode === DisconnectReason.loggedOut) {
         waConnectionStatus = 'unlinked';
@@ -1460,8 +1587,16 @@ async function startBot() {
           status: waConnectionStatus,
           botJid: activeSock?.user?.id ? normalizeUserJid(activeSock.user.id) : null,
           pairingCode: latestPairingCode,
+          pairingPhone: pairingFlow.phone || null,
+          pairingIssuedAt: pairingFlow.issuedAt || null,
+          pairingExpiresAt: pairingFlow.issuedAt ? pairingFlow.issuedAt + PAIRING_CODE_TTL_MS : null,
+          pairingTtlMs: PAIRING_CODE_TTL_MS,
+          pairingReusable: Boolean(
+            pairingFlow.active && pairingFlow.socket === activeSock && pairingFlow.code
+          ),
           lastError: lastPairingError,
           busy: pairingBusy,
+          countryCode: config.pairingCountryCode || '62',
         };
       },
       reloadCommands: () => {
@@ -1537,6 +1672,9 @@ module.exports = {
   resolveCommand,
   handleIncomingMessage,
   requestWaPairing,
+  normalizePairingPhone,
+  canReusePairingCode,
+  shouldAutoRequestCode,
   registerHook,
   getCachedGroupMetadata,
   getGroupAdminFlags,

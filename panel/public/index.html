@@ -616,6 +616,7 @@
                 </div>
 
                 <div id="waPairingCodeBox" class="meta-pill-box mono hidden" style="margin-top:10px;"></div>
+                <div id="waPairingCountdown" class="hidden" style="margin-top:6px; font-size:12px; font-weight:600;"></div>
                 <div id="waPairingFeedback" class="hidden" style="margin-top:8px; font-size:12px;"></div>
 
                 <div class="inline-form" style="margin-top:12px;">
@@ -640,6 +641,17 @@
                 <p style="font-size:12px; color:var(--text-muted); margin-top:12px;">
                   Kode baru dibuat setiap klik (kode lama otomatis tidak berlaku). Kalau bot sempat logout, centang <b>reset sesi</b> supaya tautan lama tidak dipakai ulang — setelah pairing sukses, sesi baru tersimpan di folder <code>session</code>.
                 </p>
+                <div class="section-divider-top">
+                  <label class="field-label">Kalau kode tetap gagal ("tidak bisa menautkan perangkat")</label>
+                  <ol style="line-height:1.85; padding-left:18px; margin:6px 0 0; font-size:12px;">
+                    <li><b>Nomor harus nomor HP yang aktif</b> di WhatsApp (bukan nomor orang lain). Format <code>628xxx</code>; kalau diawali <code>0</code> otomatis diubah pakai kode negara <code>62</code>.</li>
+                    <li>Masukkan kode <b>kurang dari 60 detik</b> — lihat hitungan waktu di samping. Kalau habis, klik Minta Kode lagi (jangan ketik kode lama).</li>
+                    <li>Jangan klik "Minta Kode" lagi saat kode masih hidup: kode baru otomatis menghanguskan kode lama. Sistem sekarang memakai ulang kode yang masih berlaku.</li>
+                    <li>Tutup semua WhatsApp Web / sesi tertaut lain di HP bot bila muncul pesan "perangkat lain sedang menautkan".</li>
+                    <li>Pastikan hanya <b>satu</b> proses bot berjalan (<code>pm2 list</code>) — dua instance membuat kode saling menghanguskan.</li>
+                    <li>Kalau muncul <code>401</code>/<code>loggedOut</code> atau "session invalid", centang <b>reset sesi</b> lalu minta kode baru.</li>
+                  </ol>
+                </div>
               </div>
             </div>
           </div>

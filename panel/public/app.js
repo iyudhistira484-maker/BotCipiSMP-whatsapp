@@ -10,6 +10,7 @@
     sandboxPreview: false,
     activeView: 'console',
     pairingTimer: null,
+    pairingCodeTimer: null,
     overview: null,
     telemetryHistory: [],
     consoleEntries: [],
@@ -2439,11 +2440,49 @@
   }
 
   // ─── WhatsApp Pairing View ───
+  const PAIRING_TTL_FALLBACK_MS = 60000;
   function stopPairingPoll() {
     if (state.pairingTimer) {
       clearInterval(state.pairingTimer);
       state.pairingTimer = null;
     }
+    if (state.pairingCodeTimer) {
+      clearInterval(state.pairingCodeTimer);
+      state.pairingCodeTimer = null;
+    }
+  }
+
+  function renderPairingCountdown(expiresAt, ttlMs) {
+    const el = $('waPairingCountdown');
+    if (!el) return;
+    if (state.pairingCodeTimer) {
+      clearInterval(state.pairingCodeTimer);
+      state.pairingCodeTimer = null;
+    }
+    if (!expiresAt) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      return;
+    }
+    const ttl = Number(ttlMs) || 60000;
+    const tick = () => {
+      const left = Math.max(0, Number(expiresAt) - Date.now());
+      const secs = Math.ceil(left / 1000);
+      el.classList.remove('hidden');
+      if (left <= 0) {
+        el.style.color = 'var(--danger, #ff6b81)';
+        el.textContent = 'Kode kedaluwarsa — klik "Minta Kode Pairing" lagi lalu masukkan kode yang baru.';
+        if (state.pairingCodeTimer) {
+          clearInterval(state.pairingCodeTimer);
+          state.pairingCodeTimer = null;
+        }
+        return;
+      }
+      el.style.color = secs <= 15 ? 'var(--danger, #ff6b81)' : 'var(--text-muted)';
+      el.textContent = `Berlaku ${secs} detik lagi (total ${Math.round(ttl / 1000)} detik) — masukkan ke WhatsApp sekarang.`;
+    };
+    tick();
+    state.pairingCodeTimer = setInterval(tick, 1000);
   }
 
   function pairingBadgeMeta(status) {
@@ -2506,6 +2545,7 @@
         $('btnWaPairingCopy')?.classList.add('hidden');
       }
     }
+    renderPairingCountdown(pr.pairingExpiresAt, pr.pairingTtlMs);
   }
 
   function setPairingFeedback(message, tone = 'muted') {
@@ -2557,6 +2597,7 @@
       box.classList.remove('hidden');
       box.textContent = `Pairing Code (+${res.phone || digits}): ${res.pairingCode}`;
       $('btnWaPairingCopy').classList.remove('hidden');
+      renderPairingCountdown(res.expiresAt, PAIRING_TTL_FALLBACK_MS);
       setPairingFeedback(
         res.reset
           ? `Sesi lama diarsipkan${res.archived ? ` (${res.archived})` : ''}. Masukkan kode di WhatsApp sebelum kedaluwarsa (~60 detik).`
