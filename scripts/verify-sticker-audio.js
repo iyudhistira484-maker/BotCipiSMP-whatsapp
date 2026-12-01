@@ -157,6 +157,73 @@ async function makeVideo({ seconds, withAudio, fps = 12 }) {
     eq(Number(config.sticker.maxVideoSeconds), 7, 'maxVideoSeconds');
   });
 
+  // ─── Sound sticker: audio di dalam stickerMessage (satu gelembung) ───
+  const baileys = await import('@whiskeysockets/baileys');
+  const {
+    STICKER_AUDIO_TAG,
+    patchStickerAudioProto,
+    buildSoundStickerMessage,
+  } = require('../lib/wa-sound-sticker');
+
+  await check('Proto StickerMessage ditambal sekali saja (idempoten)', () => {
+    eq(patchStickerAudioProto(baileys.proto), true, 'patch pertama');
+    eq(patchStickerAudioProto(baileys.proto), true, 'patch kedua');
+    eq(baileys.proto.Message.StickerMessage.__cipiAudioPatch, true, 'penanda patch');
+    eq(STICKER_AUDIO_TAG, 210, 'wire tag field 26');
+  });
+
+  const fakeUpload = async () => ({
+    mediaUrl: 'https://mmg.whatsapp.net/v/t62.7118-24/mock.enc',
+    directPath: '/v/t62.7118-24/mock.enc',
+  });
+
+  await check('buildSoundStickerMessage menempelkan audioMessage ke stickerMessage', async () => {
+    const { sticker, audio } = await videoToSoundSticker(withSound, { maxSeconds: 2 });
+    const stickerMessage = await buildSoundStickerMessage(baileys, {
+      sticker,
+      audio,
+      seconds: 2,
+      jid: '6281234567890@s.whatsapp.net',
+      upload: fakeUpload,
+    });
+
+    if (!stickerMessage.url) throw new Error('stickerMessage tanpa url hasil unggah');
+    if (!stickerMessage.audioMessage) throw new Error('audioMessage tidak ditempel di stiker');
+    eq(stickerMessage.audioMessage.mimetype, 'audio/ogg; codecs=opus', 'mimetype audio');
+    eq(Number(stickerMessage.audioMessage.seconds), 2, 'durasi audio');
+    if (!stickerMessage.audioMessage.mediaKey) throw new Error('audioMessage tanpa mediaKey');
+    if (!stickerMessage.audioMessage.fileEncSha256) throw new Error('audioMessage tanpa fileEncSha256');
+    if (Number(stickerMessage.audioMessage.fileLength) <= 0) throw new Error('audioMessage tanpa fileLength');
+  });
+
+  await check('Hasil encode memuat field 26 (audio) di dalam stickerMessage', async () => {
+    const { sticker, audio } = await videoToSoundSticker(withSound, { maxSeconds: 2 });
+    const stickerMessage = await buildSoundStickerMessage(baileys, {
+      sticker, audio, seconds: 2, jid: '6281234567890@s.whatsapp.net', upload: fakeUpload,
+    });
+    const encoded = baileys.proto.Message.encode({ stickerMessage }).finish();
+    const hex = Buffer.from(encoded).toString('hex');
+    // tag 210 = 0xD2 0x01 (varint field 26, wire type 2)
+    if (!hex.includes('d201')) throw new Error('field 26 tidak tertulis di payload');
+
+    // decode memakai skema lama (tanpa patch decode) harus tetap aman
+    const decoded = baileys.proto.Message.decode(encoded);
+    eq(Boolean(decoded.stickerMessage), true, 'stickerMessage terbaca');
+    if (!decoded.stickerMessage.url) throw new Error('field stiker hilang setelah decode');
+  });
+
+  await check('Tanpa fungsi unggah, stiker bersuara ditolak dengan jelas', async () => {
+    let message = '';
+    try {
+      await buildSoundStickerMessage(baileys, {
+        sticker: Buffer.from('RIFF'), audio: Buffer.from('OggS'), jid: 'x@s.whatsapp.net',
+      });
+    } catch (err) {
+      message = err.message;
+    }
+    if (!/unggah media/i.test(message)) throw new Error(`pesan error tidak sesuai: "${message}"`);
+  });
+
   fs.rmSync(TMP_DIR, { recursive: true, force: true });
 
   const total = pass + fail;
