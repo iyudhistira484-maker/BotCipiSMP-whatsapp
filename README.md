@@ -119,6 +119,8 @@ Kalau nomor bot ter-logout (`401` / "pairing keputus"), tidak perlu hapus folder
 > - Auto-pairing saat start tidak akan menabrak kode dari panel, dan alasan penolakan WhatsApp (`401`, `Connection Failure`, dll) tampil di kolom *Error Terakhir* panel.
 > - Kalau WhatsApp menolak menautkan, tutup dulu semua WhatsApp Web/sesi tertaut lain di HP bot, lalu ulangi dengan opsi **reset sesi**.
 
+> **QR otomatis disiapkan:** begitu menu *WhatsApp Pairing* dibuka dan sesi memang belum tertaut, panel langsung memulai sesi pairing bersih (folder `session` lama diarsipkan) sehingga QR muncul sendiri — tidak perlu klik apa pun. Sesi bersih ini penting: kalau creds masih menyimpan `pairingCode` dari permintaan kode 8 digit, WhatsApp tidak mengirim `pair-device` dan QR tidak akan pernah muncul.
+>
 > **Kalau kode 8 digit terus ditolak WhatsApp, pakai QR:** di menu yang sama klik **Tampilkan QR** (centang *reset sesi* bila perlu), lalu di HP: WhatsApp → Perangkat Tertaut → Tautkan perangkat → scan QR yang muncul. QR berputar otomatis tiap ±20 detik dan panel memuat ulang sendiri. Jalur QR memakai gambar yang dibuat lokal (`qrcode`), jadi tetap jalan tanpa internet tambahan.
 >
 > **Versi WhatsApp Web**: panel menampilkan versi yang dipakai Baileys (mis. `2.3000.1043857760 (latest)`). Kalau VPS tidak bisa mengambil versi terbaru, nilainya `(fallback)` dan WhatsApp bisa menolak pairing — set `WA_WEB_VERSION=2,3000,1043857760` (sesuai versi terbaru) di `.env` lalu restart.

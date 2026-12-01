@@ -78,6 +78,9 @@ let pairingStage = 'idle';
 let lastConnectionError = null;
 let latestQr = null;
 let latestQrAt = 0;
+let qrEvents = 0;
+/** Mode pairing yang dikehendaki: 'qr' | 'code' | null (mencegah auto-pairing menabrak QR) */
+let desiredPairingMode = null;
 let waWebVersion = null;
 let waVersionSource = 'unknown';
 
@@ -1178,6 +1181,7 @@ async function requestWaPairing(rawPhone, { force = false } = {}) {
 
   pairingBusy = true;
   pairingStage = 'requesting';
+  desiredPairingMode = 'code';
   try {
     // A. Socket masih hidup dan sesi memang belum terdaftar → kode di socket itu.
     if (!force && activeSock && !credsRegistered) {
@@ -1268,28 +1272,31 @@ async function startQrPairingSession({ force = false } = {}) {
 
   pairingBusy = true;
   pairingStage = 'waiting-qr';
+  desiredPairingMode = 'qr';
   try {
     if (reconnectTimer) {
       clearTimeout(reconnectTimer);
       reconnectTimer = null;
     }
-    const mustReset = Boolean(force || credsRegistered);
     closeActiveSocket();
     resetPairingFlow();
     latestQr = null;
     latestQrAt = 0;
-    let archived = null;
-    if (mustReset) archived = archiveSessionDir();
+    qrEvents = 0;
+    // Sesi lama WAJIB diarsipkan: kalau creds masih menyimpan `pairingCode`/`me`
+    // dari permintaan kode 8 digit, server tidak mengirim `pair-device` sehingga QR
+    // tidak pernah muncul.
+    const archived = archiveSessionDir();
 
     waConnectionStatus = 'pairing';
     pairingRequested = false;
     const sock = await connectWhatsApp({ suppressAutoPairing: true });
     if (!sock) throw new Error('Bot sedang berhenti / tidak bisa membuat koneksi baru. Coba lagi.');
 
-    logger.info('PAIRING', `Sesi pairing QR dimulai dari Cipi Panel${mustReset ? ' (sesi lama diarsipkan)' : ''}`);
+    logger.info('PAIRING', 'Sesi pairing QR dimulai dari Cipi Panel (sesi bersih)');
     return {
       ok: true,
-      reset: mustReset,
+      reset: true,
       archived: archived ? path.basename(archived) : null,
       message: 'Sesi QR dimulai. QR muncul dalam beberapa detik.',
     };
@@ -1364,6 +1371,7 @@ async function connectWhatsApp(options = {}) {
 
   // Proses Pairing Code otomatis bila sesi belum terdaftar
   if (
+    desiredPairingMode !== 'qr' &&
     shouldAutoRequestCode({
       registered: Boolean(sock.authState.creds.registered),
       pairingRequestedFlag: pairingRequested,
@@ -1420,6 +1428,7 @@ async function connectWhatsApp(options = {}) {
       // QR tersedia → panel bisa menampilkan jalur "Scan QR" sebagai alternatif kode 8 digit
       latestQr = qr;
       latestQrAt = Date.now();
+      qrEvents += 1;
       if (waConnectionStatus !== 'online') waConnectionStatus = 'pairing';
       return;
     }
@@ -1430,6 +1439,7 @@ async function connectWhatsApp(options = {}) {
       waConnectionStatus = 'online';
       latestPairingCode = null;
       latestQr = null;
+      desiredPairingMode = null;
       latestQrAt = 0;
       resetPairingFlow();
       lastPairingError = null;
@@ -1717,6 +1727,8 @@ async function startBot() {
           versionSource: waVersionSource,
           qrAvailable: Boolean(latestQr),
           qrAgeMs: latestQrAt ? Date.now() - latestQrAt : null,
+          qrEvents,
+          pairingMode: desiredPairingMode,
           socketOpen: isSocketOpen(activeSock),
           busy: pairingBusy,
           countryCode: config.pairingCountryCode || '62',
