@@ -9,6 +9,7 @@
     authenticated: false,
     sandboxPreview: false,
     activeView: 'console',
+    pairingTimer: null,
     overview: null,
     telemetryHistory: [],
     consoleEntries: [],
@@ -855,6 +856,12 @@
         runtimeBadge.className = 'badge danger';
         runtimeBadge.textContent = 'OFFLINE';
         led.className = 'led danger';
+      }
+
+      const navPairing = $('navPairingStatus');
+      if (navPairing) {
+        navPairing.textContent =
+          status === 'online' ? 'ON' : status === 'pairing' ? 'PAIR' : status === 'unlinked' ? 'OFF' : 'IDLE';
       }
 
       if (wa.pairingCode) {
@@ -2431,9 +2438,165 @@
     return data.vps;
   }
 
+  // ─── WhatsApp Pairing View ───
+  function stopPairingPoll() {
+    if (state.pairingTimer) {
+      clearInterval(state.pairingTimer);
+      state.pairingTimer = null;
+    }
+  }
+
+  function pairingBadgeMeta(status) {
+    const map = {
+      online: ['badge ok', 'ONLINE', 'ON'],
+      pairing: ['badge warn', 'PAIRING', 'PAIR'],
+      connecting: ['badge warn', 'CONNECTING', 'SYNC'],
+      unlinked: ['badge danger', 'UNLINKED', 'OFF'],
+      offline: ['badge danger', 'OFFLINE', 'OFF'],
+      session_saved: ['badge warn', 'SESSION SAVED', 'IDLE'],
+      standalone: ['badge warn', 'STANDALONE', 'N/A'],
+    };
+    return map[String(status || '').toLowerCase()] || ['badge', String(status || 'unknown').toUpperCase(), '?'];
+  }
+
+  function renderPairingView(data) {
+    const wa = (data && data.wa) || {};
+    const pr = (data && data.pairing) || {};
+    const status = String(pr.status || wa.status || 'unknown').toLowerCase();
+    const [badgeClass, badgeLabel, shortLabel] = pairingBadgeMeta(status);
+    const badge = $('pairingStatusBadge');
+    if (badge) {
+      badge.className = badgeClass;
+      badge.textContent = badgeLabel;
+    }
+    const navCount = $('navPairingStatus');
+    if (navCount) navCount.textContent = shortLabel;
+
+    const rows = [
+      ['Koneksi WhatsApp', badgeLabel],
+      ['Nomor Bot', pr.botJid || wa.botJid || 'belum tertaut'],
+      [
+        'Sesi Tersimpan',
+        pr.sessionFiles ? `${pr.sessionFiles} file di ./${pr.sessionDir || 'session'}` : `belum ada ./${pr.sessionDir || 'session'}`,
+      ],
+      ['Kredensial Terdaftar', pr.credsRegistered ? 'ya (sesi lama aktif)' : 'belum — siap pairing'],
+      ['Kode Terakhir', pr.pairingCode || wa.pairingCode || '-'],
+      ['Proses Pairing', pr.busy ? 'sedang membuat kode...' : 'idle'],
+      ['Error Terakhir', pr.lastError || '-'],
+      ['Mode Panel', pr.available === false ? 'standalone (bukan proses bot)' : 'terhubung ke proses bot'],
+    ];
+    const kv = $('pairingStatusKv');
+    if (kv) {
+      kv.innerHTML = rows
+        .map(
+          ([k, v]) =>
+            `<div class="kv-row"><span class="kv-key">${escapeHtml(k)}</span><span class="kv-val mono">${escapeHtml(v)}</span></div>`
+        )
+        .join('');
+    }
+
+    const box = $('waPairingCodeBox');
+    if (box) {
+      if (pr.pairingCode) {
+        box.classList.remove('hidden');
+        box.textContent = `Pairing Code${pr.botJid ? ` (+${pr.botJid})` : ''}: ${pr.pairingCode}`;
+        $('btnWaPairingCopy')?.classList.remove('hidden');
+      } else if (wa.status === 'online') {
+        box.classList.add('hidden');
+        $('btnWaPairingCopy')?.classList.add('hidden');
+      }
+    }
+  }
+
+  function setPairingFeedback(message, tone = 'muted') {
+    const el = $('waPairingFeedback');
+    if (!el) return;
+    if (!message) {
+      el.classList.add('hidden');
+      el.textContent = '';
+      return;
+    }
+    el.classList.remove('hidden');
+    el.style.color =
+      tone === 'error' ? 'var(--danger, #ff6b81)' : tone === 'ok' ? 'var(--ok, #4ade80)' : 'var(--text-muted)';
+    el.textContent = message;
+  }
+
+  async function loadPairingView() {
+    try {
+      const data = await api('/api/pairing');
+      renderPairingView(data);
+      return data;
+    } catch (err) {
+      setPairingFeedback(`Gagal memuat status pairing: ${err.message}`, 'error');
+      return null;
+    }
+  }
+
+  async function submitWaPairing(event) {
+    event.preventDefault();
+    const phone = ($('waPairingPhone').value || '').trim();
+    const force = Boolean($('waPairingForce').checked);
+    const submitBtn = $('btnWaPairingRequest');
+    const digits = phone.replace(/[^0-9]/g, '');
+    if (digits.length < 8 || digits.length > 16) {
+      setPairingFeedback('Nomor tidak valid. Contoh: 6281234567890', 'error');
+      return;
+    }
+
+    submitBtn.disabled = true;
+    submitBtn.textContent = force ? 'Mereset sesi...' : 'Meminta kode...';
+    setPairingFeedback(
+      force
+        ? 'Menutup sesi lama, mengarsipkan folder session, lalu membuat kode pairing baru...'
+        : 'Menghubungi WhatsApp untuk meminta kode pairing...'
+    );
+    try {
+      const res = await api('/api/runtime/pairing', { method: 'POST', body: { phone: digits, force } });
+      const box = $('waPairingCodeBox');
+      box.classList.remove('hidden');
+      box.textContent = `Pairing Code (+${res.phone || digits}): ${res.pairingCode}`;
+      $('btnWaPairingCopy').classList.remove('hidden');
+      setPairingFeedback(
+        res.reset
+          ? `Sesi lama diarsipkan${res.archived ? ` (${res.archived})` : ''}. Masukkan kode di WhatsApp sebelum kedaluwarsa (~60 detik).`
+          : 'Kode dibuat. Masukkan di WhatsApp → Perangkat Tertaut → Tautkan dengan nomor telepon.',
+        'ok'
+      );
+      toast('Pairing code dibuat — masukkan di WhatsApp sekarang');
+      await loadPairingView();
+    } catch (err) {
+      const code = err.data && err.data.code;
+      if (code === 'session_exists' || code === 'already_linked') {
+        setPairingFeedback(`Perlu konfirmasi: ${err.message}`, 'error');
+        $('waPairingForce').focus();
+      } else {
+        setPairingFeedback(err.message, 'error');
+      }
+      toast(err.message, 'error');
+      await loadPairingView();
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = 'Minta Kode Pairing';
+    }
+  }
+
+  async function copyPairingCode() {
+    const box = $('waPairingCodeBox');
+    const text = (box?.textContent || '').replace(/^.*?:\s*/, '').trim();
+    if (!text) return;
+    try {
+      await navigator.clipboard.writeText(text);
+      toast('Kode pairing disalin');
+    } catch {
+      toast('Gagal menyalin — salin manual dari kotak kode', 'error');
+    }
+  }
+
   // ─── Navigation Switching (Sidebar + Mobile/Tablet Quick Tabs) ───
   async function switchView(viewName) {
     state.activeView = viewName;
+    if (viewName !== 'pairing') stopPairingPoll();
     pulseTopActivity();
     document.querySelectorAll('[data-view]').forEach((btn) => {
       const isActive = btn.dataset.view === viewName;
@@ -2461,6 +2624,12 @@
         await loadVpsView(false);
       } else if (viewName === 'runtime') {
         await Promise.all([loadOverview(), loadCommandsView(), loadIncidentsView(), loadWeeklyReport(), loadDoctor(), loadCommandStats()]);
+      } else if (viewName === 'pairing') {
+        await loadPairingView();
+        stopPairingPoll();
+        state.pairingTimer = setInterval(() => {
+          if (state.activeView === 'pairing') loadPairingView();
+        }, 5000);
       } else if (viewName === 'minecraft') {
         await loadMinecraftView();
       } else if (viewName === 'users') {
@@ -2770,21 +2939,12 @@
       }
     });
 
-    $('pairingForm').addEventListener('submit', async (e) => {
-      e.preventDefault();
-      try {
-        const res = await api('/api/runtime/pairing', {
-          method: 'POST',
-          body: { phone: $('pairingPhoneInput').value },
-        });
-        const box = $('pairingResultBox');
-        box.classList.remove('hidden');
-        box.textContent = `Pairing Code (+${res.phone}): ${res.pairingCode}`;
-        toast('Pairing code generated');
-      } catch (err) {
-        toast(err.message, 'error');
-      }
-    });
+    // WhatsApp Pairing view (menu khusus)
+    $('waPairingForm').addEventListener('submit', submitWaPairing);
+    $('btnWaPairingRefresh').addEventListener('click', () =>
+      loadPairingView().then(() => toast('Status pairing diperbarui')).catch((err) => toast(err.message, 'error'))
+    );
+    $('btnWaPairingCopy').addEventListener('click', copyPairingCode);
 
     $('cmdSearchInput').addEventListener('input', renderCommandsTable);
     $('cmdCategorySelect').addEventListener('change', renderCommandsTable);

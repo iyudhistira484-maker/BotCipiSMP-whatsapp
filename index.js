@@ -61,6 +61,8 @@ let isShuttingDown = false;
 let pairingRequested = false;
 let waConnectionStatus = 'offline';
 let latestPairingCode = null;
+let lastPairingError = null;
+let pairingBusy = false;
 
 /**
  * Daftarkan hook ekstensi untuk modul lintas fase
@@ -922,7 +924,177 @@ function promptPairingPhoneInteractive() {
 /**
  * Buka koneksi Baileys dengan login Pairing Code (tanpa QR) & Auto-Reconnect
  */
-async function connectWhatsApp() {
+/** Format 8 digit kode pairing Baileys jadi ABCD-1234 */
+function formatPairingCode(rawCode) {
+  return rawCode && rawCode.length === 8 ? `${rawCode.slice(0, 4)}-${rawCode.slice(4)}` : rawCode;
+}
+
+/** Minta kode pairing pada socket yang sudah ada (sekaligus simpan status) */
+async function requestPairingCodeOn(sock, phone) {
+  if (!sock || typeof sock.requestPairingCode !== 'function') {
+    throw new Error('Socket WhatsApp belum siap menerima permintaan kode.');
+  }
+  const rawCode = await sock.requestPairingCode(phone);
+  const formatted = formatPairingCode(rawCode);
+  latestPairingCode = formatted;
+  lastPairingError = null;
+  return formatted;
+}
+
+/** Coba minta kode beberapa kali (socket baru butuh waktu handshake) */
+async function requestPairingCodeWithRetry(sock, phone, attempts = 8, delayMs = 1200) {
+  let lastErr = null;
+  for (let i = 0; i < attempts; i += 1) {
+    if (sock !== activeSock) throw new Error('Koneksi pairing ditutup sebelum kode dibuat.');
+    try {
+      return await requestPairingCodeOn(sock, phone);
+    } catch (err) {
+      lastErr = err;
+      await new Promise((resolve) => setTimeout(resolve, delayMs));
+    }
+  }
+  throw lastErr || new Error('Gagal meminta kode pairing.');
+}
+
+/** Tutup socket aktif tanpa memicu auto-reconnect (handler cek identitas socket) */
+function closeActiveSocket() {
+  const sock = activeSock;
+  activeSock = null;
+  try {
+    // Lepas penyimpan creds dulu supaya socket lama tidak menulis ke folder session
+    // yang sedang diarsipkan / dipakai pairing baru.
+    if (sock?.ev && typeof sock.ev.removeAllListeners === 'function') {
+      sock.ev.removeAllListeners('creds.update');
+    }
+  } catch {
+    // Abaikan
+  }
+  try {
+    if (sock?.ws && typeof sock.ws.close === 'function') sock.ws.close();
+  } catch {
+    // Abaikan
+  }
+  return sock;
+}
+
+/** Simpan maksimal 5 arsip sesi supaya disk tidak penuh */
+function pruneSessionBackups(maxKeep = 5) {
+  try {
+    const root = path.dirname(config.paths.session);
+    const base = path.basename(config.paths.session);
+    const backups = fs
+      .readdirSync(root)
+      .filter((name) => name.startsWith(`${base}-backup-`))
+      .sort()
+      .reverse();
+    for (const name of backups.slice(maxKeep)) {
+      fs.rmSync(path.join(root, name), { recursive: true, force: true });
+    }
+  } catch {
+    // Abaikan
+  }
+}
+
+/** Pindahkan folder sesi lama ke ./session-backup-<waktu> sebelum pairing ulang */
+function archiveSessionDir() {
+  const dir = config.paths.session;
+  if (!fs.existsSync(dir)) return null;
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-');
+  const backupDir = `${dir}-backup-${stamp}`;
+  try {
+    fs.renameSync(dir, backupDir);
+    logger.warn('PAIRING', `Sesi WhatsApp lama diarsipkan ke ${path.basename(backupDir)}`);
+    pruneSessionBackups();
+    return backupDir;
+  } catch (err) {
+    logger.error('PAIRING', 'Gagal mengarsipkan folder sesi lama', err);
+    return null;
+  }
+}
+
+/**
+ * Titik masuk pairing dari Cipi Panel.
+ * - Sesi belum terdaftar & socket hidup  → minta kode di socket itu.
+ * - Sesi mati / rusak / `force`           → arsipkan sesi lama, buat socket baru, minta kode.
+ */
+async function requestWaPairing(rawPhone, { force = false } = {}) {
+  const phone = String(rawPhone || '').replace(/[^0-9]/g, '');
+  if (phone.length < 8 || phone.length > 16) {
+    return { ok: false, code: 'invalid_phone', error: 'Nomor tidak valid. Contoh: 6281234567890' };
+  }
+  if (pairingBusy) {
+    return { ok: false, code: 'busy', error: 'Permintaan kode lain sedang diproses, tunggu sebentar.' };
+  }
+
+  const credsRegistered = Boolean(activeSock?.authState?.creds?.registered);
+  if (waConnectionStatus === 'online' && credsRegistered && !force) {
+    return {
+      ok: false,
+      code: 'already_linked',
+      error:
+        'Bot sudah tertaut dan online. Untuk ganti nomor, centang "reset sesi" lalu minta kode baru (tautan lama otomatis diputus).',
+    };
+  }
+  if (credsRegistered && !force) {
+    // Sesi masih tersimpan: jangan diarsipkan hanya karena koneksi sedang putus.
+    return {
+      ok: false,
+      code: 'session_exists',
+      error:
+        'Masih ada sesi WhatsApp tersimpan. Coba sambungkan ulang dulu (Runtime → Connect / restart bot). Kalau bot memang sudah logout (401) atau nomornya mau diganti, centang "reset sesi" lalu ulangi.',
+    };
+  }
+
+  pairingBusy = true;
+  try {
+    // A. Socket masih hidup dan sesi memang belum terdaftar → kode di socket itu.
+    if (!force && activeSock && !credsRegistered) {
+      try {
+        const pairingCode = await requestPairingCodeOn(activeSock, phone);
+        return { ok: true, pairingCode, phone, via: 'existing', reset: false };
+      } catch (err) {
+        lastPairingError = err.message || String(err);
+        logger.warn('PAIRING', `Kode pada socket aktif gagal (${lastPairingError}), mencoba sesi baru...`);
+      }
+    }
+
+    // B. Sesi mati / rusak / diminta reset → tutup socket, arsipkan sesi bila ada.
+    // Hanya arsipkan sesi bila diminta eksplisit (force) atau sesi lama memang sudah terdaftar.
+    const mustReset = Boolean(force || credsRegistered);
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    closeActiveSocket();
+    let archived = null;
+    if (mustReset) archived = archiveSessionDir();
+
+    waConnectionStatus = 'pairing';
+    const sock = await connectWhatsApp({ suppressAutoPairing: true });
+    const pairingCode = await requestPairingCodeWithRetry(sock, phone);
+
+    logger.info(
+      'PAIRING',
+      `Kode pairing baru untuk +${phone} dibuat dari Cipi Panel${mustReset ? ' (sesi lama diarsipkan)' : ''}`
+    );
+    return {
+      ok: true,
+      pairingCode,
+      phone,
+      via: 'fresh',
+      reset: mustReset,
+      archived: archived ? path.basename(archived) : null,
+    };
+  } catch (err) {
+    lastPairingError = err.message || String(err);
+    logger.error('PAIRING', 'Gagal memulai pairing dari Cipi Panel', err);
+    return { ok: false, code: 'pairing_failed', error: lastPairingError };
+  } finally {
+    pairingBusy = false;
+  }
+}
+
+async function connectWhatsApp(options = {}) {
   if (isShuttingDown) return null;
 
   fs.mkdirSync(config.paths.session, { recursive: true });
@@ -968,7 +1140,7 @@ async function connectWhatsApp() {
   sock.ev.on('creds.update', saveCreds);
 
   // Proses Pairing Code otomatis bila sesi belum terdaftar
-  if (!sock.authState.creds.registered && !pairingRequested) {
+  if (!sock.authState.creds.registered && !pairingRequested && !options.suppressAutoPairing) {
     pairingRequested = true;
     setTimeout(async () => {
       try {
@@ -993,12 +1165,7 @@ async function connectWhatsApp() {
           return;
         }
 
-        const rawCode = await sock.requestPairingCode(phone);
-        const formattedCode =
-          rawCode && rawCode.length === 8
-            ? `${rawCode.slice(0, 4)}-${rawCode.slice(4)}`
-            : rawCode;
-        latestPairingCode = formattedCode;
+        const formattedCode = await requestPairingCodeOn(sock, phone);
 
         console.log('\n' +
           renderBox('ᴋᴏᴅᴇ ᴘᴀɪʀɪɴɢ ᴡʜᴀᴛsᴀᴘᴘ', [
@@ -1017,6 +1184,8 @@ async function connectWhatsApp() {
 
   // Pantau status koneksi & auto-reconnect eksponensial
   sock.ev.on('connection.update', async (update) => {
+    // Abaikan event dari socket lama (mis. setelah pairing ulang dari panel)
+    if (sock !== activeSock) return;
     const { connection, lastDisconnect } = update;
 
     if (connection === 'open') {
@@ -1045,9 +1214,10 @@ async function connectWhatsApp() {
       const reasonMsg = lastDisconnect?.error?.message || 'koneksi terputus';
 
       if (statusCode === DisconnectReason.loggedOut) {
+        waConnectionStatus = 'unlinked';
         logger.error(
           'WA',
-          'Sesi WhatsApp keluar (Logged Out / 401). Hapus isi folder ./session lalu jalankan ulang untuk pairing baru.'
+          'Sesi WhatsApp keluar (Logged Out / 401). Buka Cipi Panel → menu WhatsApp Pairing untuk menautkan ulang tanpa hapus folder manual.'
         );
         return;
       }
@@ -1273,21 +1443,26 @@ async function startBot() {
           // Abaikan
         }
       },
-      requestPairing: async (phone) => {
-        if (!activeSock || typeof activeSock.requestPairingCode !== 'function') {
-          return { ok: false, error: 'Socket WhatsApp belum siap, tunggu beberapa detik lalu coba lagi.' };
-        }
-        if (activeSock.authState?.creds?.registered) {
-          return { ok: false, error: 'Sesi WhatsApp sudah tertaut aktif.' };
-        }
+      requestPairing: (phone, opts = {}) => requestWaPairing(phone, opts),
+      getPairingInfo: () => {
+        let sessionFiles = 0;
         try {
-          const raw = await activeSock.requestPairingCode(phone);
-          const formatted = raw && raw.length === 8 ? `${raw.slice(0, 4)}-${raw.slice(4)}` : raw;
-          latestPairingCode = formatted;
-          return { ok: true, pairingCode: formatted, phone };
-        } catch (err) {
-          return { ok: false, error: err.message || 'Gagal meminta kode pairing.' };
+          sessionFiles = fs.existsSync(config.paths.session)
+            ? fs.readdirSync(config.paths.session).length
+            : 0;
+        } catch {
+          sessionFiles = 0;
         }
+        return {
+          sessionDir: path.basename(config.paths.session),
+          sessionFiles,
+          credsRegistered: Boolean(activeSock?.authState?.creds?.registered),
+          status: waConnectionStatus,
+          botJid: activeSock?.user?.id ? normalizeUserJid(activeSock.user.id) : null,
+          pairingCode: latestPairingCode,
+          lastError: lastPairingError,
+          busy: pairingBusy,
+        };
       },
       reloadCommands: () => {
         loadCommands();
@@ -1361,6 +1536,7 @@ module.exports = {
   loadFeatureModules,
   resolveCommand,
   handleIncomingMessage,
+  requestWaPairing,
   registerHook,
   getCachedGroupMetadata,
   getGroupAdminFlags,

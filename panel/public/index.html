@@ -109,7 +109,15 @@
             <svg width="15" height="15" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M9 1v3M15 1v3M9 20v3M15 20v3M20 9h3M20 14h3M1 9h3M1 14h3"/></svg>
             <span>Runtime &amp; Commands</span>
           </span>
-          <span id="navCmdCount" class="nav-count">112</span>
+          <span id="navCmdCount" class="nav-count">113</span>
+        </button>
+
+        <button type="button" class="nav-btn" data-view="pairing">
+          <span class="nav-btn-left">
+            <svg width="15" height="15" class="icon" viewBox="0 0 24 24"><path d="M15.5 3.5a5 5 0 0 0-6.9 6.9L3 16v5h5l5.6-5.6a5 5 0 0 0 6.9-6.9l-3.2 3.2-2.5-2.5 3.2-3.2z"/></svg>
+            <span>WhatsApp Pairing</span>
+          </span>
+          <span id="navPairingStatus" class="nav-count">?</span>
         </button>
 
         <button type="button" class="nav-btn" data-view="minecraft">
@@ -249,7 +257,11 @@
         <button type="button" class="view-tab-pill" data-view="runtime">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/></svg>
           <span>Runtime</span>
-          <span id="tabCmdCount" class="nav-count">112</span>
+          <span id="tabCmdCount" class="nav-count">113</span>
+        </button>
+        <button type="button" class="view-tab-pill" data-view="pairing">
+          <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><path d="M15.5 3.5a5 5 0 0 0-6.9 6.9L3 16v5h5l5.6-5.6a5 5 0 0 0 6.9-6.9l-3.2 3.2-2.5-2.5 3.2-3.2z"/></svg>
+          <span>Pairing</span>
         </button>
         <button type="button" class="view-tab-pill" data-view="minecraft">
           <svg width="14" height="14" class="icon" viewBox="0 0 24 24"><path d="M21 16V8a2 2 0 0 0-1-1.73l-7-4a2 2 0 0 0-2 0l-7 4A2 2 0 0 0 3 8v8a2 2 0 0 0 1 1.73l7 4a2 2 0 0 0 2 0l7-4A2 2 0 0 0 21 16z"/></svg>
@@ -451,11 +463,9 @@
                 </div>
 
                 <div class="section-divider-top">
-                  <label class="field-label" for="pairingPhoneInput">Request 8-Digit WhatsApp Pairing Code</label>
-                  <form id="pairingForm" class="inline-form">
-                    <input id="pairingPhoneInput" type="text" class="input mono" placeholder="6281234567890" />
-                    <button type="submit" class="btn btn-primary">Request Code</button>
-                  </form>
+                  <label class="field-label">WhatsApp Pairing</label>
+                  <p style="margin:6px 0 8px; font-size:12px; color:var(--text-muted);">Tautkan atau tautkan-ulang nomor bot lewat menu khusus: kode 8 digit, reset sesi rusak, dan panduan langkahnya.</p>
+                  <button type="button" class="btn btn-sm" data-view="pairing">Buka WhatsApp Pairing &rarr;</button>
                   <div id="pairingResultBox" class="meta-pill-box mono hidden" style="margin-top: 8px;"></div>
                 </div>
               </div>
@@ -582,6 +592,59 @@
         </section>
 
         <!-- ═══ VIEW 3: Minecraft & Pterodactyl Wings ═══ -->
+        <!-- ═══ VIEW: WhatsApp Pairing (tautkan / tautkan ulang nomor bot) ═══ -->
+        <section id="view-pairing" class="view-section hidden">
+          <div class="two-col-grid">
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">WhatsApp Pairing / Tautkan Ulang</div>
+                <span id="pairingStatusBadge" class="badge">CHECKING</span>
+              </div>
+              <div class="panel-body panel-body-stack">
+                <div id="pairingStatusKv" class="kv-list"></div>
+
+                <div class="section-divider-top">
+                  <label class="field-label" for="waPairingPhone">Nomor WhatsApp bot (format internasional, tanpa +)</label>
+                  <form id="waPairingForm" class="inline-form">
+                    <input id="waPairingPhone" type="text" class="input mono" placeholder="6281234567890" autocomplete="off" />
+                    <button type="submit" id="btnWaPairingRequest" class="btn btn-primary">Minta Kode Pairing</button>
+                  </form>
+                  <label style="display:flex; gap:8px; align-items:flex-start; margin-top:10px; font-size:12px; color:var(--text-muted);">
+                    <input id="waPairingForce" type="checkbox" style="margin-top:2px;" />
+                    <span>Sesi lama rusak / logout (401) — <b>reset sesi</b>. Folder <code>session</code> diarsipkan otomatis ke <code>session-backup-*</code>, tidak dihapus permanen.</span>
+                  </label>
+                </div>
+
+                <div id="waPairingCodeBox" class="meta-pill-box mono hidden" style="margin-top:10px;"></div>
+                <div id="waPairingFeedback" class="hidden" style="margin-top:8px; font-size:12px;"></div>
+
+                <div class="inline-form" style="margin-top:12px;">
+                  <button type="button" id="btnWaPairingRefresh" class="btn btn-sm">Refresh Status</button>
+                  <button type="button" id="btnWaPairingCopy" class="btn btn-sm hidden">Copy Kode</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head">
+                <div class="panel-title">Langkah Pairing (8 Digit)</div>
+              </div>
+              <div class="panel-body">
+                <ol style="line-height:1.9; padding-left:18px; margin:0; font-size:13px;">
+                  <li>Pastikan bot berjalan (<code>pm2 status</code>) dan panel dibuka dari proses bot yang sama (bukan <code>npm run panel</code>).</li>
+                  <li>Isi nomor WhatsApp yang dipakai bot, lalu klik <b>Minta Kode Pairing</b>.</li>
+                  <li>Di HP nomor tersebut: WhatsApp &rarr; <b>Perangkat Tertaut</b> &rarr; <b>Tautkan perangkat</b> &rarr; <b>Tautkan dengan nomor telepon</b>.</li>
+                  <li>Masukkan 8 digit kode (format <code>ABCD-1234</code>) sebelum kedaluwarsa, sekitar 60 detik.</li>
+                  <li>Tunggu status berubah <b>ONLINE</b> — bot langsung tersambung tanpa restart.</li>
+                </ol>
+                <p style="font-size:12px; color:var(--text-muted); margin-top:12px;">
+                  Kode baru dibuat setiap klik (kode lama otomatis tidak berlaku). Kalau bot sempat logout, centang <b>reset sesi</b> supaya tautan lama tidak dipakai ulang — setelah pairing sukses, sesi baru tersimpan di folder <code>session</code>.
+                </p>
+              </div>
+            </div>
+          </div>
+        </section>
+
         <section id="view-minecraft" class="view-section hidden">
           <div class="two-col-grid">
             <div class="panel-card">
