@@ -321,6 +321,14 @@ const config = {
   // Pairing WhatsApp: kode negara default untuk nomor yang diawali 0 (mis. 0812... → 62812...)
   pairingCountryCode: String(process.env.PAIRING_COUNTRY_CODE || '62').replace(/[^0-9]/g, '') || '62',
 
+  // Versi WhatsApp Web yang dipakai Baileys. Bisa dipaksa lewat WA_WEB_VERSION=2,3000,1043857760
+  waWebVersion: (() => {
+    const raw = String(process.env.WA_WEB_VERSION || '').trim();
+    if (!raw) return null;
+    const parts = raw.split(/[.,\s]+/).map((n) => Number(n)).filter((n) => Number.isFinite(n));
+    return parts.length === 3 ? parts : null;
+  })(),
+
   // Whitelist grup: hanya grup terdaftar yang boleh memakai bot saat mode ini aktif
   groupWhitelist: {
     enabled: parseBool(process.env.GROUP_WHITELIST_ENABLED, false),

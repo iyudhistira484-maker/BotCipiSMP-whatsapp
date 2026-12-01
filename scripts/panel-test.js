@@ -254,6 +254,8 @@ async function main() {
     assert.ok(html.includes('id="waPairingForm"'), 'index.html harus punya form waPairingForm');
     assert.ok(html.includes('id="waPairingForce"'), 'index.html harus punya opsi reset sesi (waPairingForce)');
     assert.ok(html.includes('id="waPairingCountdown"'), 'index.html harus punya hitungan masa berlaku kode');
+    assert.ok(html.includes('id="waPairingQrImg"'), 'index.html harus punya elemen gambar QR pairing');
+    assert.ok(html.includes('id="btnWaQrStart"'), 'index.html harus punya tombol mulai sesi QR');
     assert.ok(appJs.includes('loadPairingView'), 'app.js harus memuat loader loadPairingView');
     assert.ok(appJs.includes('/api/runtime/pairing'), 'app.js harus memanggil /api/runtime/pairing');
   });
@@ -263,6 +265,8 @@ async function main() {
   const loadedCmds = loadCommands();
   let waStatus = 'online';
   let lastPairingOpts = null;
+  let lastQrOpts = null;
+  let qrEnabled = true;
 
   attachBotRuntimeToPanel({
     getSock: () => ({
@@ -286,6 +290,12 @@ async function main() {
         reset: Boolean(opts.force),
         archived: opts.force ? 'session-backup-test' : null,
       };
+    },
+    getPairingQr: () => (qrEnabled ? { qr: '2@test-ref,noisekey,identitykey,advsecret', at: Date.now() } : null),
+    startQrPairing: async (opts = {}) => {
+      lastQrOpts = opts;
+      qrEnabled = true;
+      return { ok: true, reset: Boolean(opts.force), message: 'Sesi QR dimulai.' };
     },
     getPairingInfo: () => ({
       sessionDir: 'session',
@@ -455,6 +465,22 @@ async function main() {
 
     const pairBad = await req('/api/runtime/pairing', { method: 'POST', body: { phone: '12' } });
     assert.equal(pairBad.status, 400, 'nomor pendek harus ditolak');
+
+    const qr = await req('/api/pairing/qr');
+    assert.equal(qr.status, 200);
+    assert.equal(qr.data.available, true, 'QR harus tersedia saat socket pairing aktif');
+    assert.ok(String(qr.data.qrDataUrl).startsWith('data:image/png;base64,'), 'QR harus berupa data URL PNG');
+
+    const qrStart = await req('/api/pairing/qr/start', { method: 'POST', body: { force: true } });
+    assert.equal(qrStart.status, 200);
+    assert.equal(qrStart.data.reset, true, 'force diteruskan ke bridge QR');
+    assert.equal(lastQrOpts.force, true);
+
+    qrEnabled = false;
+    const qrEmpty = await req('/api/pairing/qr');
+    assert.equal(qrEmpty.status, 200);
+    assert.equal(qrEmpty.data.available, false, 'tanpa QR harus available=false');
+    qrEnabled = true;
 
     const disc = await req('/api/power', { method: 'POST', body: { action: 'disconnect' } });
     assert.equal(disc.status, 200);

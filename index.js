@@ -76,6 +76,10 @@ let pairingFlow = {
 };
 let pairingStage = 'idle';
 let lastConnectionError = null;
+let latestQr = null;
+let latestQrAt = 0;
+let waWebVersion = null;
+let waVersionSource = 'unknown';
 
 /**
  * Daftarkan hook ekstensi untuk modul lintas fase
@@ -937,9 +941,13 @@ function promptPairingPhoneInteractive() {
 /**
  * Buka koneksi Baileys dengan login Pairing Code (tanpa QR) & Auto-Reconnect
  */
-/** Format 8 digit kode pairing Baileys jadi ABCD-1234 */
+/**
+ * Kode pairing dipakai APA ADANYA (8 karakter tanpa tanda hubung).
+ * Menampilkan "ABCD-1234" membuat sebagian orang mengetik tanda hubungnya
+ * dan WhatsApp menolak kode tersebut.
+ */
 function formatPairingCode(rawCode) {
-  return rawCode && rawCode.length === 8 ? `${rawCode.slice(0, 4)}-${rawCode.slice(4)}` : rawCode;
+  return rawCode ? String(rawCode).trim().toUpperCase() : rawCode;
 }
 
 /**
@@ -1241,6 +1249,60 @@ async function requestWaPairing(rawPhone, { force = false } = {}) {
   }
 }
 
+/**
+ * Mulai sesi pairing mode QR (alternatif kode 8 digit).
+ * QR akan muncul lewat event connection.update -> panel menampilkannya sebagai gambar.
+ */
+async function startQrPairingSession({ force = false } = {}) {
+  if (pairingBusy) {
+    return { ok: false, code: 'busy', error: 'Permintaan pairing lain sedang diproses, tunggu sebentar.' };
+  }
+  const credsRegistered = Boolean(activeSock?.authState?.creds?.registered);
+  if (waConnectionStatus === 'online' && credsRegistered && !force) {
+    return {
+      ok: false,
+      code: 'already_linked',
+      error: 'Bot sudah tertaut dan online. Centang "reset sesi" kalau memang mau mengganti nomor.',
+    };
+  }
+
+  pairingBusy = true;
+  pairingStage = 'waiting-qr';
+  try {
+    if (reconnectTimer) {
+      clearTimeout(reconnectTimer);
+      reconnectTimer = null;
+    }
+    const mustReset = Boolean(force || credsRegistered);
+    closeActiveSocket();
+    resetPairingFlow();
+    latestQr = null;
+    latestQrAt = 0;
+    let archived = null;
+    if (mustReset) archived = archiveSessionDir();
+
+    waConnectionStatus = 'pairing';
+    pairingRequested = false;
+    const sock = await connectWhatsApp({ suppressAutoPairing: true });
+    if (!sock) throw new Error('Bot sedang berhenti / tidak bisa membuat koneksi baru. Coba lagi.');
+
+    logger.info('PAIRING', `Sesi pairing QR dimulai dari Cipi Panel${mustReset ? ' (sesi lama diarsipkan)' : ''}`);
+    return {
+      ok: true,
+      reset: mustReset,
+      archived: archived ? path.basename(archived) : null,
+      message: 'Sesi QR dimulai. QR muncul dalam beberapa detik.',
+    };
+  } catch (err) {
+    lastPairingError = err.message || String(err);
+    pairingStage = 'failed';
+    logger.error('PAIRING', 'Gagal memulai sesi QR', err);
+    return { ok: false, code: 'pairing_failed', error: lastPairingError };
+  } finally {
+    pairingBusy = false;
+  }
+}
+
 async function connectWhatsApp(options = {}) {
   if (isShuttingDown) return null;
 
@@ -1258,16 +1320,30 @@ async function connectWhatsApp(options = {}) {
   const { state, saveCreds } = await useMultiFileAuthState(config.paths.session);
 
   let version = undefined;
-  try {
-    const versionInfo = await Promise.race([
-      fetchLatestBaileysVersion(),
-      new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 5000)),
-    ]);
-    if (versionInfo?.version) {
-      version = versionInfo.version;
+  if (config.waWebVersion) {
+    version = config.waWebVersion;
+    waVersionSource = 'env';
+  } else {
+    try {
+      const versionInfo = await Promise.race([
+        fetchLatestBaileysVersion(),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+      ]);
+      if (versionInfo?.version) {
+        version = versionInfo.version;
+        waVersionSource = 'latest';
+      }
+    } catch {
+      // Gunakan versi bawaan paket Baileys bila offline / dibatasi firewall panel
+      waVersionSource = 'fallback';
     }
-  } catch {
-    // Gunakan versi bawaan paket Baileys bila offline / dibatasi firewall panel
+  }
+  waWebVersion = version ? version.join('.') : null;
+  if (waVersionSource === 'fallback') {
+    logger.warn(
+      'WA',
+      'Gagal mengambil versi WhatsApp Web terbaru — memakai versi bawaan Baileys. Kalau pairing ditolak, set WA_WEB_VERSION di .env.'
+    );
   }
 
   const sock = makeWASocket({
@@ -1338,13 +1414,23 @@ async function connectWhatsApp(options = {}) {
   sock.ev.on('connection.update', async (update) => {
     // Abaikan event dari socket lama (mis. setelah pairing ulang dari panel)
     if (sock !== activeSock) return;
-    const { connection, lastDisconnect } = update;
+    const { connection, lastDisconnect, qr } = update;
+
+    if (qr) {
+      // QR tersedia → panel bisa menampilkan jalur "Scan QR" sebagai alternatif kode 8 digit
+      latestQr = qr;
+      latestQrAt = Date.now();
+      if (waConnectionStatus !== 'online') waConnectionStatus = 'pairing';
+      return;
+    }
 
     if (connection === 'open') {
       reconnectAttempts = 0;
       pairingRequested = false;
       waConnectionStatus = 'online';
       latestPairingCode = null;
+      latestQr = null;
+      latestQrAt = 0;
       resetPairingFlow();
       lastPairingError = null;
       const botUser = normalizeUserJid(sock.user?.id || '');
@@ -1599,6 +1685,8 @@ async function startBot() {
         }
       },
       requestPairing: (phone, opts = {}) => requestWaPairing(phone, opts),
+      getPairingQr: () => (latestQr ? { qr: latestQr, at: latestQrAt } : null),
+      startQrPairing: (opts = {}) => startQrPairingSession(opts),
       getPairingInfo: () => {
         let sessionFiles = 0;
         try {
@@ -1625,6 +1713,10 @@ async function startBot() {
           lastError: lastPairingError,
           lastConnectionError,
           stage: pairingStage,
+          webVersion: waWebVersion,
+          versionSource: waVersionSource,
+          qrAvailable: Boolean(latestQr),
+          qrAgeMs: latestQrAt ? Date.now() - latestQrAt : null,
           socketOpen: isSocketOpen(activeSock),
           busy: pairingBusy,
           countryCode: config.pairingCountryCode || '62',
@@ -1703,6 +1795,7 @@ module.exports = {
   resolveCommand,
   handleIncomingMessage,
   requestWaPairing,
+  startQrPairingSession,
   normalizePairingPhone,
   isSocketOpen,
   canReusePairingCode,

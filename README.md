@@ -108,16 +108,20 @@ Kalau nomor bot ter-logout (`401` / "pairing keputus"), tidak perlu hapus folder
 
 1. Isi nomor bot (contoh `6281234567890`).
 2. Centang **reset sesi** bila bot sempat logout — folder `session` lama otomatis diarsipkan ke `session-backup-<waktu>` (maksimal 5 arsip, tidak ada yang dihapus permanen).
-3. Klik **Minta Kode Pairing** → 8 digit kode muncul di layar (bisa disalin).
-4. Di HP: WhatsApp → Perangkat Tertaut → **Tautkan perangkat** → **Tautkan dengan nomor telepon**, masukkan kode sebelum kedaluwarsa (~60 detik).
+3. Klik **Minta Kode Pairing** → 8 karakter kode muncul di layar (bisa disalin, **tanpa tanda hubung**).
+4. Di HP: WhatsApp → Perangkat Tertaut → **Tautkan perangkat** → **Tautkan dengan nomor telepon**, masukkan 8 karakter kode (tanpa tanda hubung) sebelum kedaluwarsa (~60 detik).
 5. Status di panel berubah menjadi **ONLINE** dan bot langsung dipakai — tanpa restart PM2.
 
 > **Supaya kode tidak "gagal terus":**
 > - Nomor boleh diawali `0` (otomatis dikonversi pakai `PAIRING_COUNTRY_CODE`, default `62`), tapi harus nomor HP yang **aktif** di WhatsApp.
-> - Kode hanya berlaku **60 detik** — panel menampilkan hitungan waktu. Kalau habis, minta kode baru; jangan ketik kode lama.
+> - Kode **8 karakter tanpa tanda hubung** dan hanya berlaku **60 detik** — panel menampilkan hitungan waktu. Kalau habis, minta kode baru; jangan ketik kode lama.
 > - **Jangan** minta kode berulang saat kode masih hidup: setiap kode baru otomatis menghanguskan kode lama. Sistem memakai ulang kode yang masih berlaku (klik ganda aman).
 > - Auto-pairing saat start tidak akan menabrak kode dari panel, dan alasan penolakan WhatsApp (`401`, `Connection Failure`, dll) tampil di kolom *Error Terakhir* panel.
 > - Kalau WhatsApp menolak menautkan, tutup dulu semua WhatsApp Web/sesi tertaut lain di HP bot, lalu ulangi dengan opsi **reset sesi**.
+
+> **Kalau kode 8 digit terus ditolak WhatsApp, pakai QR:** di menu yang sama klik **Tampilkan QR** (centang *reset sesi* bila perlu), lalu di HP: WhatsApp → Perangkat Tertaut → Tautkan perangkat → scan QR yang muncul. QR berputar otomatis tiap ±20 detik dan panel memuat ulang sendiri. Jalur QR memakai gambar yang dibuat lokal (`qrcode`), jadi tetap jalan tanpa internet tambahan.
+>
+> **Versi WhatsApp Web**: panel menampilkan versi yang dipakai Baileys (mis. `2.3000.1043857760 (latest)`). Kalau VPS tidak bisa mengambil versi terbaru, nilainya `(fallback)` dan WhatsApp bisa menolak pairing — set `WA_WEB_VERSION=2,3000,1043857760` (sesuai versi terbaru) di `.env` lalu restart.
 
 > Menu ini butuh panel yang berjalan **di dalam proses bot** (PM2 `cipismp-wa-bot` / `npm start`). Kalau panel dijalankan terpisah dengan `npm run panel`, menunya menampilkan mode *standalone* dan kode pairing harus diminta dari terminal bot.
 
