@@ -36,7 +36,7 @@ const {
 } = require('../index');
 
 async function runE2E() {
-  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (113 Command) ❖');
+  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (114 Command) ❖');
 
   fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   config.paths.databaseDir = '/tmp/cipismp-e2e/db';
@@ -303,6 +303,8 @@ async function runE2E() {
 
     // Stiker, QC, Brat, AFK, Achievement, Skin, Poll, Encode/Decode & ToImg
     await dispatchCmd('.sticker');
+    await dispatchCmd('.stickeraudio'); // tanpa media: menguji jalur validasi input
+    await dispatchCmd('.sa marksmp | CipiSMP'); // alias + tanpa media, tanpa error
     await dispatchCmd('.toimg');
     await dispatchCmd('.qc Lagi nambang diamond di CipiSMP!');
     await dispatchCmd('.brat hijau cipi smp paling asik');
@@ -312,7 +314,7 @@ async function runE2E() {
     await dispatchCmd('.encode morse Halo CipiSMP');
     await dispatchCmd('.decode .... .- .-.. --- / -.-. .. .--. .. ... -- .--.');
     await dispatchCmd('.afk Lagi nambang netherite sebentar', { sender: memberJid });
-    console.log('│ ✅ Fase 2 (28/28 command Grup, AFK, Poll, Ekonomi, Level, Stiker, .qc, .brat, .ach, .skin & .ecode/.dcode) LULUS');
+    console.log('│ ✅ Fase 2 (30/30 command Grup, AFK, Poll, Ekonomi, Level, Stiker, .stickeraudio, .qc, .brat, .ach, .skin & .ecode/.dcode) LULUS');
 
     // ===================================================================
     // FASE 3 — MINECRAFT CARD, AI, DOWNLOADER, ANIME & BROADCAST (13 Command)
@@ -625,7 +627,7 @@ async function runE2E() {
     console.log('│ ✅ Fase 11 (3/3 command Lockdown, Security Audit & Audit Chain) LULUS');
 
     // ===================================================================
-    // VERIFIKASI 100% CAKUPAN SELURUH 113 COMMAND UTAMA
+    // VERIFIKASI 100% CAKUPAN SELURUH 114 COMMAND UTAMA
     // ===================================================================
     const allRegisteredNames = [...commands.keys()];
     const missed = allRegisteredNames.filter((n) => !executedCmdSet.has(n));
