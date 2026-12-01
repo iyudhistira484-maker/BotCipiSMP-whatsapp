@@ -623,6 +623,21 @@
                   <button type="button" id="btnWaPairingRefresh" class="btn btn-sm">Refresh Status</button>
                   <button type="button" id="btnWaPairingCopy" class="btn btn-sm hidden">Copy Kode</button>
                 </div>
+
+                <div class="section-divider-top">
+                  <label class="field-label">Alternatif: tautkan dengan Scan QR</label>
+                  <p style="margin:6px 0 8px; font-size:12px; color:var(--text-muted);">
+                    Kalau kode 8 digit terus ditolak WhatsApp, pakai QR. Di HP: WhatsApp &rarr; Perangkat Tertaut &rarr; Tautkan perangkat &rarr; scan QR di bawah (QR berputar otomatis tiap ~20 detik).
+                  </p>
+                  <div class="inline-form">
+                    <button type="button" id="btnWaQrStart" class="btn btn-primary btn-sm">Tampilkan QR</button>
+                    <button type="button" id="btnWaQrRefresh" class="btn btn-sm">Muat Ulang QR</button>
+                  </div>
+                  <div id="waPairingQrWrap" class="hidden" style="margin-top:10px; text-align:center;">
+                    <img id="waPairingQrImg" alt="QR pairing WhatsApp" style="width:280px; height:280px; background:#ffffff; padding:8px; border-radius:10px;" />
+                    <div id="waPairingQrStatus" style="margin-top:6px; font-size:12px; color:var(--text-muted);"></div>
+                  </div>
+                </div>
               </div>
             </div>
 
@@ -635,7 +650,7 @@
                   <li>Pastikan bot berjalan (<code>pm2 status</code>) dan panel dibuka dari proses bot yang sama (bukan <code>npm run panel</code>).</li>
                   <li>Isi nomor WhatsApp yang dipakai bot, lalu klik <b>Minta Kode Pairing</b>.</li>
                   <li>Di HP nomor tersebut: WhatsApp &rarr; <b>Perangkat Tertaut</b> &rarr; <b>Tautkan perangkat</b> &rarr; <b>Tautkan dengan nomor telepon</b>.</li>
-                  <li>Masukkan 8 digit kode (format <code>ABCD-1234</code>) sebelum kedaluwarsa, sekitar 60 detik.</li>
+                  <li>Masukkan 8 karakter kode (contoh <code>ABCD1234</code>, <b>tanpa tanda hubung</b>) sebelum kedaluwarsa, sekitar 60 detik.</li>
                   <li>Tunggu status berubah <b>ONLINE</b> — bot langsung tersambung tanpa restart.</li>
                 </ol>
                 <p style="font-size:12px; color:var(--text-muted); margin-top:12px;">

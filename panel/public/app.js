@@ -11,6 +11,7 @@
     activeView: 'console',
     pairingTimer: null,
     pairingCodeTimer: null,
+    pairingQrTimer: null,
     overview: null,
     telemetryHistory: [],
     consoleEntries: [],
@@ -2450,6 +2451,77 @@
       clearInterval(state.pairingCodeTimer);
       state.pairingCodeTimer = null;
     }
+    if (state.pairingQrTimer) {
+      clearInterval(state.pairingQrTimer);
+      state.pairingQrTimer = null;
+    }
+  }
+
+  async function refreshPairingQr({ quiet = false } = {}) {
+    const wrap = $('waPairingQrWrap');
+    const img = $('waPairingQrImg');
+    const status = $('waPairingQrStatus');
+    if (!wrap || !img) return;
+    try {
+      const data = await api('/api/pairing/qr');
+      if (data.available && data.qrDataUrl) {
+        img.src = data.qrDataUrl;
+        wrap.classList.remove('hidden');
+        const ageSec = data.ageMs != null ? Math.round(data.ageMs / 1000) : null;
+        if (status) {
+          status.textContent =
+            ageSec != null
+              ? `QR aktif (dibuat ${ageSec} detik lalu) — scan sekarang, QR berganti otomatis.`
+              : 'QR aktif — scan sekarang, QR berganti otomatis.';
+        }
+      } else {
+        wrap.classList.add('hidden');
+        if (status && !quiet) {
+          status.textContent =
+            data.reason === 'standalone'
+              ? 'QR hanya tersedia saat panel berjalan di dalam proses bot.'
+              : 'QR belum tersedia. Klik "Tampilkan QR" untuk memulai sesi pairing.';
+        }
+      }
+    } catch (err) {
+      if (!quiet) setPairingFeedback(`Gagal memuat QR: ${err.message}`, 'error');
+    }
+  }
+
+  function startPairingQrPolling() {
+    if (state.pairingQrTimer) clearInterval(state.pairingQrTimer);
+    state.pairingQrTimer = setInterval(() => {
+      if (state.activeView === 'pairing') refreshPairingQr({ quiet: true });
+    }, 4000);
+  }
+
+  async function startWaQr() {
+    const force = Boolean($('waPairingForce')?.checked);
+    const btn = $('btnWaQrStart');
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = 'Memulai...';
+    }
+    setPairingFeedback(
+      force
+        ? 'Menutup sesi lama, mengarsipkan folder session, lalu menyiapkan QR...'
+        : 'Menyiapkan sesi QR...'
+    );
+    try {
+      const res = await api('/api/pairing/qr/start', { method: 'POST', body: { force } });
+      setPairingFeedback(res.message || 'Sesi QR dimulai.', 'ok');
+      startPairingQrPolling();
+      await refreshPairingQr();
+      await loadPairingView();
+    } catch (err) {
+      setPairingFeedback(err.message, 'error');
+      toast(err.message, 'error');
+    } finally {
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = 'Tampilkan QR';
+      }
+    }
   }
 
   function renderPairingCountdown(expiresAt, ttlMs) {
@@ -2491,6 +2563,7 @@
       requesting: 'meminta kode...',
       'creating-socket': 'membuat koneksi WhatsApp...',
       'waiting-handshake': 'menunggu handshake WhatsApp...',
+      'waiting-qr': 'menyiapkan QR...',
       'code-issued': 'kode sudah dibuat',
       failed: 'gagal (lihat error)',
     };
@@ -2541,6 +2614,8 @@
       ['Proses Pairing', pr.busy ? pairingStageLabel(pr.stage) : 'idle'],
       ['Error Pairing', pr.lastError || '-'],
       ['Error Koneksi WA', pr.lastConnectionError || '-'],
+      ['Versi WA Web', pr.webVersion ? `${pr.webVersion} (${pr.versionSource || '?'})` : '-'],
+      ['QR Pairing', pr.qrAvailable ? 'tersedia' : 'belum tersedia'],
       ['Mode Panel', pr.available === false ? 'standalone (bukan proses bot)' : 'terhubung ke proses bot'],
     ];
     const kv = $('pairingStatusKv');
@@ -2643,7 +2718,7 @@
 
   async function copyPairingCode() {
     const box = $('waPairingCodeBox');
-    const text = (box?.textContent || '').replace(/^.*?:\s*/, '').trim();
+    const text = (box?.textContent || '').replace(/^.*?:\s*/, '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
     if (!text) return;
     try {
       await navigator.clipboard.writeText(text);
@@ -2686,6 +2761,7 @@
         await Promise.all([loadOverview(), loadCommandsView(), loadIncidentsView(), loadWeeklyReport(), loadDoctor(), loadCommandStats()]);
       } else if (viewName === 'pairing') {
         await loadPairingView();
+        await refreshPairingQr({ quiet: true });
         stopPairingPoll();
         state.pairingTimer = setInterval(() => {
           if (state.activeView === 'pairing') loadPairingView();
@@ -3005,6 +3081,8 @@
       loadPairingView().then(() => toast('Status pairing diperbarui')).catch((err) => toast(err.message, 'error'))
     );
     $('btnWaPairingCopy').addEventListener('click', copyPairingCode);
+    $('btnWaQrStart').addEventListener('click', startWaQr);
+    $('btnWaQrRefresh').addEventListener('click', () => refreshPairingQr().catch(() => {}));
 
     $('cmdSearchInput').addEventListener('input', renderCommandsTable);
     $('cmdCategorySelect').addEventListener('change', renderCommandsTable);
