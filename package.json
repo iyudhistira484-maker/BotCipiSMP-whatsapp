@@ -31,7 +31,8 @@
     "test": "node scripts/smoke-test.js && node scripts/e2e-full-test.js && node scripts/panel-test.js",
     "panel:enable": "bash scripts/enable-panel.sh",
     "panel:domain": "bash scripts/enable-domain.sh",
-    "panel:diagnose": "bash scripts/diagnose-domain.sh"
+    "panel:diagnose": "bash scripts/diagnose-domain.sh",
+    "verify:stickeraudio": "node scripts/verify-sticker-audio.js"
   },
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "1.1.0",

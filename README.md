@@ -38,9 +38,11 @@ Arsitektur bot ini sudah dilengkapi **Fallback Berlapis Otomatis** tanpa perlu m
    - **Utama**: `@napi-rs/canvas` (`1.2.0`) + `sharp` (`0.35.5`).
    - **Alternatif 1 (Otomatis)**: Jika `@napi-rs/canvas` gagal dimuat di arsitektur CPU panel kamu, `lib/card.js` otomatis merender kartu bertema pink pastel lewat **SVG Rasterizer `sharp`**.
    - **Alternatif 2 (Otomatis)**: Jika proses gambar gagal total, setiap command otomatis mengirim **pesan teks kawaii berbingkai** (bot tidak pernah crash).
-3. **Pembuat Stiker Gambar & Video (`lib/sticker.js` — Fase 2)**:
+3. **Pembuat Stiker Gambar, Video & Stiker Bersuara (`lib/sticker.js` — Fase 2)**:
    - Stiker foto diproses langsung oleh `sharp` + `node-webpmux` (murni JS untuk metadata EXIF WhatsApp).
    - Stiker video/GIF memakai `@ffmpeg-installer/ffmpeg` (binary statis dari npm tanpa `apt install` di panel) dan otomatis beralih ke `ffmpeg` sistem bila tersedia.
+   - **Stiker bersuara** (`.stickeraudio` / `.sa`): video dipotong ke 7 detik pertama, lalu dibuat dua bagian sekaligus — stiker animasi WebP 512px **dan** voice note Opus (OGG, mono 48 kHz) berisi suara asli video. Voice note dikirim sebagai *reply* ke stiker sehingga di chat tampak menyatu sebagai "stiker yang ada suaranya".
+   - Catatan format: WhatsApp versi terbaru (2.26.47+) punya *sound sticker* satu gelembung, tetapi protobuf resmi yang dipakai Baileys belum punya field audio pada `StickerMessage` — jadi bot memakai pola stiker + voice note yang jalan di semua versi WhatsApp.
 
 ---
 
@@ -671,7 +673,7 @@ Cara cepat mengambil ID grup: kirim `.grouplist add` dari grup tersebut (ID otom
 
 ---
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 11 — 113 Command Utama)
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 12 — 114 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
@@ -686,6 +688,7 @@ Cara cepat mengambil ID grup: kirim `.grouplist add` dari grup tersebut (ID otom
 | **Ekonomi & Level** | `.pasar` (`jual`/`beli`/`batal`/`saya`), `.musim` (`hof`/`tutup`) | Marketplace escrow antar pemain & papan poin musim + Hall of Fame |
 | **Tools** | `.tr` (`translate`), `.ocr` | Terjemahan AI & baca teks dari gambar/screenshot (kuota harian `ai_tools`) |
 | **Tools** | `.sticker` (`.s` / `.s crop` / `.s Pack \| Author`), `.toimg` | Pembuat stiker foto & video/GIF ber-EXIF serta pengubah stiker menjadi PNG |
+| **Tools** | `.stickeraudio` (`.sa` / `.saudio` / `.stikersuara`) | Video bersuara menjadi stiker animasi **+ voice note suara aslinya** (dipotong 7 detik, `crop` & `Pack \| Author` didukung) |
 | **Tools** | `.tiktok` (`.tt`), `.ig`, `.yt` / `.ytmp3`, `.dl` | Downloader TikTok tanpa WM, Reels/Post IG, YouTube MP4/MP3 & auto-router dengan fallback API + info sisa limit |
 | **Minecraft & AI** | `.server` (`.mc` / `.ip`), `.ai` (`.tanya`) | Kartu status server Minecraft (Java + Geyser Bedrock) via `mcsrvstat` & chat AI multi-provider berlimit harian |
 | **Minecraft & AI** | `.link` (`bedrock` / `verif`), `.unlink`, `.akun`, `.tukar` | Verifikasi akun WA $\leftrightarrow$ Minecraft Java/Bedrock, info jam bermain, & tukar koin ke item in-game berkuota harian (auto-refund bila gagal) |
@@ -717,7 +720,7 @@ Cara cepat mengambil ID grup: kirim `.grouplist add` dari grup tersebut (ID otom
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (113 command + insiden watchdog + raport mingguan), `WhatsApp Pairing` (kode 8 digit, reset sesi rusak, status ONLINE/UNPAIRED live), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (114 command + insiden watchdog + raport mingguan), `WhatsApp Pairing` (kode 8 digit, reset sesi rusak, status ONLINE/UNPAIRED live), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
 
 ### Cara Pasang Cipi Panel di VPS (satu perintah)
 
