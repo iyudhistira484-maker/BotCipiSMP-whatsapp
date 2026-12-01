@@ -24,6 +24,7 @@
     "verify:owner": "node scripts/verify-owner-sanctions.js",
     "verify:whitelist": "node scripts/verify-group-whitelist.js",
     "verify:pairing": "node scripts/verify-pairing.js",
+    "doctor:pairing": "node scripts/pairing-doctor.js",
     "verify:downloader": "node scripts/verify-downloader.js",
     "setup:downloader": "bash scripts/setup-downloader.sh",
     "env:keys": "bash scripts/env-keys.sh",
