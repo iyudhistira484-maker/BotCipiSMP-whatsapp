@@ -253,6 +253,7 @@ async function main() {
     assert.ok(html.includes('id="view-pairing"'), 'index.html harus punya section view-pairing');
     assert.ok(html.includes('id="waPairingForm"'), 'index.html harus punya form waPairingForm');
     assert.ok(html.includes('id="waPairingForce"'), 'index.html harus punya opsi reset sesi (waPairingForce)');
+    assert.ok(html.includes('id="waPairingCountdown"'), 'index.html harus punya hitungan masa berlaku kode');
     assert.ok(appJs.includes('loadPairingView'), 'app.js harus memuat loader loadPairingView');
     assert.ok(appJs.includes('/api/runtime/pairing'), 'app.js harus memanggil /api/runtime/pairing');
   });
