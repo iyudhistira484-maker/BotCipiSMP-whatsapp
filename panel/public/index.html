@@ -39,7 +39,7 @@
             <span class="cp-brand-sub">CP · Node &amp; Bot Daemon</span>
           </div>
         </div>
-        <button type="button" id="loginThemeBtn" class="btn btn-icon" title="Switch Theme" aria-label="Switch Theme">
+        <button type="button" id="loginThemeBtn" class="btn btn-icon" title="Switch Theme" aria-label="Ganti Tema">
           <svg width="15" height="15" class="icon theme-icon-moon" viewBox="0 0 24 24"><path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/></svg>
           <svg width="15" height="15" class="icon theme-icon-sun hidden" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41"/></svg>
         </button>
@@ -48,7 +48,7 @@
       <div id="authError" class="auth-error hidden"></div>
       <form id="loginForm">
         <div class="auth-field">
-          <label class="field-label" for="loginUsername">Operator Username</label>
+          <label class="field-label" for="loginUsername">Username Operator</label>
           <input id="loginUsername" type="text" class="input mono" value="admin" autocomplete="username" required />
         </div>
         <div class="auth-field">
@@ -60,8 +60,8 @@
           <input id="loginTotp" type="text" class="input mono" inputmode="numeric" maxlength="6" placeholder="123456" autocomplete="one-time-code" />
         </div>
         <div class="auth-actions">
-          <button type="submit" class="btn btn-primary btn-block">Authenticate Session</button>
-          <button type="button" id="btnQuickPreview" class="btn btn-block hidden">Enter Sandbox Preview</button>
+          <button type="submit" class="btn btn-primary btn-block">Masuk ke Panel</button>
+          <button type="button" id="btnQuickPreview" class="btn btn-block hidden">Masuk Mode Preview</button>
         </div>
       </form>
     </div>
@@ -175,7 +175,7 @@
         </div>
         <button type="button" id="logoutBtn" class="btn btn-sm btn-block">
           <svg width="13" height="13" class="icon icon-sm" viewBox="0 0 24 24"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><polyline points="16 17 21 12 16 7"/><line x1="21" y1="12" x2="9" y2="12"/></svg>
-          <span>Sign Out Session</span>
+          <span>Keluar dari Sesi</span>
         </button>
       </div>
     </aside>
@@ -363,7 +363,7 @@
 
           <div class="console-grid">
             <div class="panel-card terminal-card">
-              <div class="panel-head terminal-bezel-head">
+              <div class="panel-head">
                 <div class="panel-title">
                   <span class="term-bezel-dots" aria-hidden="true"><span></span><span></span><span></span></span>
                   <svg width="15" height="15" class="icon" viewBox="0 0 24 24"><polyline points="4 17 10 11 4 5"/><line x1="12" y1="19" x2="20" y2="19"/></svg>
@@ -464,9 +464,9 @@
 
                 <div class="section-divider-top">
                   <label class="field-label">WhatsApp Pairing</label>
-                  <p style="margin:6px 0 8px; font-size:12px; color:var(--text-muted);">Tautkan atau tautkan-ulang nomor bot lewat menu khusus: kode 8 digit, reset sesi rusak, dan panduan langkahnya.</p>
+                  <p class="hint-text">Tautkan atau tautkan-ulang nomor bot lewat menu khusus: kode 8 digit, reset sesi rusak, dan panduan langkahnya.</p>
                   <button type="button" class="btn btn-sm" data-view="pairing">Buka WhatsApp Pairing &rarr;</button>
-                  <div id="pairingResultBox" class="meta-pill-box mono hidden" style="margin-top: 8px;"></div>
+                  <div id="pairingResultBox" class="meta-pill-box mono hidden mt-8"></div>
                 </div>
               </div>
             </div>
@@ -545,7 +545,7 @@
                 </div>
               </div>
               <div class="panel-body">
-                <pre id="weeklyReportText" class="mono" style="white-space:pre-wrap; margin:0; font-size:12px; line-height:1.6; color:var(--text-muted);">Memuat raport…</pre>
+                <pre id="weeklyReportText" class="mono mono-block">Memuat raport…</pre>
               </div>
             </div>
           </div>
@@ -603,39 +603,65 @@
               <div class="panel-body panel-body-stack">
                 <div id="pairingStatusKv" class="kv-list"></div>
 
-                <div class="section-divider-top">
-                  <label class="field-label" for="waPairingPhone">Nomor WhatsApp bot (format internasional, tanpa +)</label>
+                <div class="pairing-block">
+                  <div class="pairing-block-label">
+                    <span class="pairing-step-no">1</span>
+                    <span>Nomor &amp; sesi</span>
+                  </div>
                   <form id="waPairingForm" class="inline-form">
-                    <input id="waPairingPhone" type="text" class="input mono" placeholder="6281234567890" autocomplete="off" />
+                    <input
+                      id="waPairingPhone"
+                      type="text"
+                      class="input mono"
+                      placeholder="6281234567890"
+                      aria-label="Nomor WhatsApp bot"
+                      autocomplete="off"
+                    />
                     <button type="submit" id="btnWaPairingRequest" class="btn btn-primary">Minta Kode Pairing</button>
                   </form>
-                  <label style="display:flex; gap:8px; align-items:flex-start; margin-top:10px; font-size:12px; color:var(--text-muted);">
-                    <input id="waPairingForce" type="checkbox" style="margin-top:2px;" />
-                    <span>Sesi lama rusak / logout (401) — <b>reset sesi</b>. Folder <code>session</code> diarsipkan otomatis ke <code>session-backup-*</code>, tidak dihapus permanen.</span>
+                  <label class="check-row" for="waPairingForce">
+                    <input id="waPairingForce" type="checkbox" />
+                    <span>
+                      Sesi lama rusak / logout (401) &mdash; <b>reset sesi</b>. Folder <code>session</code> diarsipkan
+                      otomatis ke <code>session-backup-*</code>, tidak dihapus permanen.
+                    </span>
                   </label>
                 </div>
 
-                <div id="waPairingCodeBox" class="meta-pill-box mono hidden" style="margin-top:10px;"></div>
-                <div id="waPairingCountdown" class="hidden" style="margin-top:6px; font-size:12px; font-weight:600;"></div>
-                <div id="waPairingFeedback" class="hidden" style="margin-top:8px; font-size:12px;"></div>
-
-                <div class="inline-form" style="margin-top:12px;">
-                  <button type="button" id="btnWaPairingRefresh" class="btn btn-sm">Refresh Status</button>
-                  <button type="button" id="btnWaPairingCopy" class="btn btn-sm hidden">Copy Kode</button>
+                <div class="pairing-block">
+                  <div class="pairing-block-label">
+                    <span class="pairing-step-no">2</span>
+                    <span>Kode 8 digit</span>
+                  </div>
+                  <div id="waPairingCodeBox" class="pairing-code hidden">
+                    <span class="pairing-code-label">Pairing code</span>
+                    <span class="pairing-code-value">-</span>
+                    <span class="pairing-code-meta">Masukkan tanpa tanda hubung di WhatsApp &rarr; Perangkat Tertaut.</span>
+                  </div>
+                  <div id="waPairingCountdown" class="pairing-countdown hidden"></div>
+                  <div id="waPairingFeedback" class="pairing-feedback hidden"></div>
+                  <div class="inline-form">
+                    <button type="button" id="btnWaPairingRefresh" class="btn btn-sm">Refresh Status</button>
+                    <button type="button" id="btnWaPairingCopy" class="btn btn-sm hidden">Copy Kode</button>
+                  </div>
                 </div>
 
-                <div class="section-divider-top">
-                  <label class="field-label">Alternatif: tautkan dengan Scan QR</label>
-                  <p style="margin:6px 0 8px; font-size:12px; color:var(--text-muted);">
-                    Kalau kode 8 digit terus ditolak WhatsApp, pakai QR. Di HP: WhatsApp &rarr; Perangkat Tertaut &rarr; Tautkan perangkat &rarr; scan QR di bawah (QR berputar otomatis tiap ~20 detik).
+                <div class="pairing-block">
+                  <div class="pairing-block-label">
+                    <span class="pairing-step-no">3</span>
+                    <span>Cadangan: scan QR</span>
+                  </div>
+                  <p class="hint-text">
+                    Kalau kode 8 digit terus ditolak WhatsApp, pakai QR. Di HP: WhatsApp &rarr; Perangkat Tertaut
+                    &rarr; Tautkan perangkat &rarr; scan QR di bawah (QR berputar otomatis tiap ~20 detik).
                   </p>
                   <div class="inline-form">
                     <button type="button" id="btnWaQrStart" class="btn btn-primary btn-sm">Tampilkan QR</button>
                     <button type="button" id="btnWaQrRefresh" class="btn btn-sm">Muat Ulang QR</button>
                   </div>
-                  <div id="waPairingQrWrap" class="hidden" style="margin-top:10px; text-align:center;">
-                    <img id="waPairingQrImg" alt="QR pairing WhatsApp" style="width:280px; height:280px; background:#ffffff; padding:8px; border-radius:10px;" />
-                    <div id="waPairingQrStatus" style="margin-top:6px; font-size:12px; color:var(--text-muted);"></div>
+                  <div id="waPairingQrWrap" class="pairing-qr-wrap hidden">
+                    <img id="waPairingQrImg" class="pairing-qr-img" alt="QR pairing WhatsApp" />
+                    <div id="waPairingQrStatus" class="pairing-qr-note"></div>
                   </div>
                 </div>
               </div>
@@ -643,31 +669,48 @@
 
             <div class="panel-card">
               <div class="panel-head">
-                <div class="panel-title">Langkah Pairing (8 Digit)</div>
+                <div class="panel-title">Panduan Pairing</div>
+                <span class="panel-sub">8 digit &amp; QR</span>
               </div>
               <div class="panel-body">
-                <ol style="line-height:1.9; padding-left:18px; margin:0; font-size:13px;">
-                  <li>Pastikan bot berjalan (<code>pm2 status</code>) dan panel dibuka dari proses bot yang sama (bukan <code>npm run panel</code>).</li>
-                  <li>Isi nomor WhatsApp yang dipakai bot, lalu klik <b>Minta Kode Pairing</b>.</li>
-                  <li>Di HP nomor tersebut: WhatsApp &rarr; <b>Perangkat Tertaut</b> &rarr; <b>Tautkan perangkat</b> &rarr; <b>Tautkan dengan nomor telepon</b>.</li>
-                  <li>Masukkan 8 karakter kode (contoh <code>ABCD1234</code>, <b>tanpa tanda hubung</b>) sebelum kedaluwarsa, sekitar 60 detik.</li>
-                  <li>Tunggu status berubah <b>ONLINE</b> — bot langsung tersambung tanpa restart.</li>
-                </ol>
-                <p style="font-size:12px; color:var(--text-muted); margin-top:12px;">
-                  Kode baru dibuat setiap klik (kode lama otomatis tidak berlaku). Kalau bot sempat logout, centang <b>reset sesi</b> supaya tautan lama tidak dipakai ulang — setelah pairing sukses, sesi baru tersimpan di folder <code>session</code>.
-                </p>
-                <div class="section-divider-top">
-                  <label class="field-label">Kalau kode tetap gagal ("tidak bisa menautkan perangkat")</label>
-                  <ol style="line-height:1.85; padding-left:18px; margin:6px 0 0; font-size:12px;">
-                    <li><b>Nomor harus nomor HP yang aktif</b> di WhatsApp (bukan nomor orang lain). Format <code>628xxx</code>; kalau diawali <code>0</code> otomatis diubah pakai kode negara <code>62</code>.</li>
-                    <li>Masukkan kode <b>kurang dari 60 detik</b> — lihat hitungan waktu di samping. Kalau habis, klik Minta Kode lagi (jangan ketik kode lama).</li>
-                    <li>Jangan klik "Minta Kode" lagi saat kode masih hidup: kode baru otomatis menghanguskan kode lama. Sistem sekarang memakai ulang kode yang masih berlaku.</li>
-                    <li>Tutup semua WhatsApp Web / sesi tertaut lain di HP bot bila muncul pesan "perangkat lain sedang menautkan".</li>
-                    <li>Pastikan hanya <b>satu</b> proses bot berjalan (<code>pm2 list</code>) — dua instance membuat kode saling menghanguskan.</li>
-                    <li>Kalau muncul <code>401</code>/<code>loggedOut</code> atau "session invalid", centang <b>reset sesi</b> lalu minta kode baru.</li>
-                    <li>Masih timeout? Pakai jalur terminal: isi <code>PAIRING_NUMBER=628...</code> di <code>.env</code>, jalankan <code>pm2 restart cipismp-wa-bot --update-env</code>, lalu lihat kodenya di <code>pm2 logs cipismp-wa-bot</code>.</li>
+                <div class="pairing-block">
+                  <div class="pairing-block-label">Langkah dengan kode 8 digit</div>
+                  <ol class="steps">
+                    <li>Pastikan bot berjalan (<code>pm2 status</code>) dan panel dibuka dari proses bot yang sama (bukan <code>npm run panel</code>).</li>
+                    <li>Isi nomor WhatsApp yang dipakai bot, lalu klik <b>Minta Kode Pairing</b>.</li>
+                    <li>Di HP nomor tersebut: WhatsApp &rarr; <b>Perangkat Tertaut</b> &rarr; <b>Tautkan perangkat</b> &rarr; <b>Tautkan dengan nomor telepon</b>.</li>
+                    <li>Masukkan 8 karakter kode (contoh <code>ABCD1234</code>, <b>tanpa tanda hubung</b>) sebelum kedaluwarsa, sekitar 60 detik.</li>
+                    <li>Tunggu status berubah <b>ONLINE</b> &mdash; bot langsung tersambung tanpa restart.</li>
                   </ol>
+                  <p class="hint-text-sm">
+                    Kode baru dibuat setiap klik (kode lama otomatis tidak berlaku). Kalau bot sempat logout, centang
+                    <b>reset sesi</b> supaya tautan lama tidak dipakai ulang. Setelah pairing sukses, sesi baru tersimpan
+                    di folder <code>session</code>.
+                  </p>
                 </div>
+
+                <details class="details-block">
+                  <summary>Kode tetap gagal menautkan?</summary>
+                  <ol class="steps-sm">
+                    <li><b>Nomor harus nomor HP yang aktif</b> di WhatsApp (bukan nomor orang lain). Format <code>628xxx</code>; kalau diawali <code>0</code> otomatis diubah pakai kode negara <code>62</code>.</li>
+                    <li>Masukkan kode <b>kurang dari 60 detik</b> &mdash; lihat hitungan waktu di kartu sebelah. Kalau habis, minta kode lagi (jangan ketik kode lama).</li>
+                    <li>Jangan klik <b>Minta Kode Pairing</b> lagi saat kode masih hidup: kode baru menghanguskan kode lama. Sistem memakai ulang kode yang masih berlaku.</li>
+                    <li>Tutup semua WhatsApp Web / sesi tertaut lain di HP bot bila muncul pesan &ldquo;perangkat lain sedang menautkan&rdquo;.</li>
+                    <li>Pastikan hanya <b>satu</b> proses bot berjalan (<code>pm2 list</code>) &mdash; dua instance membuat kode saling menghanguskan.</li>
+                    <li>Kalau muncul <code>401</code>/<code>loggedOut</code> atau &ldquo;session invalid&rdquo;, centang <b>reset sesi</b> lalu minta kode baru.</li>
+                    <li>Perangkat Tertaut di HP maksimal 4 &mdash; hapus sesi lama yang tidak dipakai.</li>
+                    <li>Masih gagal? Jalur terminal: isi <code>PAIRING_NUMBER=628...</code> di <code>.env</code>, jalankan <code>pm2 restart cipismp-wa-bot --update-env</code>, lalu lihat kodenya di <code>pm2 logs cipismp-wa-bot</code>.</li>
+                  </ol>
+                </details>
+
+                <details class="details-block">
+                  <summary>Diagnosa cepat di VPS</summary>
+                  <ol class="steps-sm">
+                    <li><code>bash scripts/update-vps.sh</code> &mdash; backup, pull, <code>npm install</code>, restart PM2.</li>
+                    <li><code>npm run doctor:pairing</code> &mdash; cek Node, isi <code>session</code>, koneksi <code>web.whatsapp.com</code>, dan versi WhatsApp Web.</li>
+                    <li>Kalau doctor melaporkan <code>web.whatsapp.com</code> FAIL, port 443 VPS diblokir: pairing tidak akan berhasil sampai jaringan dibuka.</li>
+                  </ol>
+                </details>
               </div>
             </div>
           </div>
@@ -876,7 +919,7 @@
                     <button type="submit" class="btn btn-primary">Dispatch Broadcast</button>
                   </div>
                 </form>
-                <div id="bcResultInfo" class="meta-pill-box mono hidden" style="margin-top: 10px;"></div>
+                <div id="bcResultInfo" class="meta-pill-box mono hidden mt-10"></div>
               </div>
             </div>
 
@@ -962,7 +1005,7 @@
                     <button type="submit" class="btn btn-primary">Jadwalkan</button>
                   </div>
                 </form>
-                <div id="bcScheduleMsg" class="meta-pill-box mono hidden" style="margin-top: 10px;"></div>
+                <div id="bcScheduleMsg" class="meta-pill-box mono hidden mt-10"></div>
               </div>
               <div class="table-wrap">
                 <table class="data-table">
@@ -1160,7 +1203,7 @@
           </div>
 
           <div id="vpsTerminalCard" class="panel-card terminal-card vps-terminal-card">
-            <div class="panel-head terminal-bezel-head">
+            <div class="panel-head">
               <div class="panel-title">
                 <span class="term-bezel-dots" aria-hidden="true"><span></span><span></span><span></span></span>
                 <svg width="15" height="15" class="icon" viewBox="0 0 24 24"><rect x="2" y="3" width="20" height="14" rx="2"/><polyline points="7 8 10 10.5 7 13"/><line x1="12" y1="13" x2="16" y2="13"/></svg>
@@ -1186,7 +1229,7 @@
               <div id="vpsXtermMount" class="vps-xterm-mount" aria-label="Interactive SSH PTY Terminal"></div>
             </div>
 
-            <div class="terminal-quick-bar vps-keys-bar">
+            <div class="terminal-quick-bar">
               <span class="terminal-quick-label">Keys:</span>
               <button type="button" class="terminal-chip vps-key-btn" data-pty-seq="ESC" title="Escape (Exit Vim Insert)">ESC</button>
               <button type="button" class="terminal-chip vps-key-btn" data-pty-seq="TAB" title="Tab Auto-Complete">TAB</button>
@@ -1199,7 +1242,7 @@
               <button type="button" class="terminal-chip vps-key-btn" data-pty-seq="DOWN" title="Down Arrow">DN</button>
               <button type="button" class="terminal-chip vps-key-btn" data-pty-seq="LEFT" title="Left Arrow">LT</button>
               <button type="button" class="terminal-chip vps-key-btn" data-pty-seq="RIGHT" title="Right Arrow">RT</button>
-              <span class="terminal-quick-label" style="margin-left:6px;">Quick:</span>
+              <span class="terminal-quick-label ml-6">Quick:</span>
               <button type="button" class="terminal-chip" data-vps-chip="htop || top">htop/top</button>
               <button type="button" class="terminal-chip" data-vps-chip="free -h && df -h">ram &amp; disk</button>
               <button type="button" class="terminal-chip" data-vps-chip="ss -tulpn">ports</button>
@@ -1299,7 +1342,7 @@
                 <div id="twoFaStatusKv" class="kv-list"></div>
                 <div id="twoFaSetupBox" class="hidden section-divider-top">
                   <label class="field-label">Secret (masukkan manual ke authenticator)</label>
-                  <div id="twoFaSecret" class="meta-pill-box mono" style="margin:6px 0 10px;"></div>
+                  <div id="twoFaSecret" class="meta-pill-box mono mt-6 mb-8"></div>
                   <label class="field-label" for="twoFaCodeInput">Kode 6 digit dari authenticator</label>
                   <form id="twoFaEnableForm" class="inline-form">
                     <input id="twoFaCodeInput" type="text" class="input mono" inputmode="numeric" maxlength="6" placeholder="123456" />
@@ -1311,7 +1354,7 @@
                     <button type="button" id="btnStart2fa" class="btn btn-sm">Mulai Setup 2FA</button>
                     <button type="button" id="btnDisable2fa" class="btn btn-sm">Nonaktifkan 2FA</button>
                   </div>
-                  <p class="panel-sub" style="margin-top:8px;">Nonaktifkan 2FA juga meminta kode 6 digit yang sedang berlaku.</p>
+                  <p class="panel-sub mt-8">Nonaktifkan 2FA juga meminta kode 6 digit yang sedang berlaku.</p>
                 </div>
               </div>
             </div>
@@ -1402,15 +1445,15 @@
             </div>
             <div class="panel-body">
               <div id="staffKv" class="kv-list"></div>
-              <div id="staffRoleTags" class="meta-pill-box mono" style="margin-top: 8px;"></div>
-              <form id="staffCreateForm" class="user-register-form" style="margin-top: 10px;">
+              <div id="staffRoleTags" class="meta-pill-box mono mt-8"></div>
+              <form id="staffCreateForm" class="user-register-form mt-10">
                 <input id="staffUsername" class="input" placeholder="username" maxlength="24" required />
                 <input id="staffDisplayName" class="input" placeholder="nama tampilan" maxlength="48" />
                 <input id="staffPassword" class="input" type="password" placeholder="password min 8" minlength="8" required />
                 <select id="staffRole" class="select"></select>
                 <button type="submit" class="btn btn-primary">Tambah Staff</button>
               </form>
-              <div id="staffMsg" class="meta-pill-box mono hidden" style="margin-top: 10px;"></div>
+              <div id="staffMsg" class="meta-pill-box mono hidden mt-10"></div>
             </div>
             <div class="table-wrap">
               <table class="data-table">
@@ -1623,7 +1666,7 @@
           id="cmdPaletteInput"
           type="text"
           class="cmd-palette-input"
-          placeholder="Jump to view or run operator action (vps, console, reload, snapshot, theme)..."
+          placeholder="Lompat ke menu atau jalankan aksi operator (vps, console, reload, snapshot, tema)..."
           autocomplete="off"
           spellcheck="false"
         />
@@ -1631,8 +1674,8 @@
       </div>
       <div id="cmdPaletteList" class="cmd-palette-list" role="listbox"></div>
       <div class="cmd-palette-foot mono">
-        <span>Up / Down to select · Enter to execute</span>
-        <span>CP Operator Palette</span>
+        <span>Atas / Bawah untuk memilih · Enter untuk menjalankan</span>
+        <span>CP · Palet Operator</span>
       </div>
     </div>
   </div>
@@ -1640,11 +1683,11 @@
   <!-- ═══ Confirmation Modal ═══ -->
   <div id="confirmModalBackdrop" class="modal-backdrop hidden">
     <div class="modal-card">
-      <div class="panel-title" id="confirmModalTitle" style="margin-bottom: 8px;">Confirm Action</div>
-      <p id="confirmModalDesc" style="margin: 0 0 16px; color: var(--text-secondary); font-size: 12.5px;"></p>
+      <div class="panel-title mb-8" id="confirmModalTitle">Konfirmasi Tindakan</div>
+      <p id="confirmModalDesc" class="modal-desc"></p>
       <div class="modal-actions">
-        <button type="button" id="btnConfirmCancel" class="btn">Cancel</button>
-        <button type="button" id="btnConfirmProceed" class="btn btn-danger">Confirm</button>
+        <button type="button" id="btnConfirmCancel" class="btn">Batal</button>
+        <button type="button" id="btnConfirmProceed" class="btn btn-danger">Lanjutkan</button>
       </div>
     </div>
   </div>

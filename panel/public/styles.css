@@ -2854,3 +2854,342 @@ svg.icon-sm {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* ═══════════════════════════════════════════════════════════════════════
+   Utilities & Komponen Pairing
+   Semua aturan di bawah menggantikan inline style di index.html supaya
+   tata letak konsisten, mudah dirawat, dan tetap rapi di layar kecil.
+   ═══════════════════════════════════════════════════════════════════════ */
+
+/* Jarak vertikal standar (skala 2px agar konsisten antar kartu) */
+.mt-6 { margin-top: 6px; }
+.mt-8 { margin-top: 8px; }
+.mt-10 { margin-top: 10px; }
+.mt-12 { margin-top: 12px; }
+.mt-14 { margin-top: 14px; }
+.mb-8 { margin-bottom: 8px; }
+.ml-6 { margin-left: 6px; }
+
+/* Teks bantuan di bawah label / paragraf penjelas */
+.hint-text {
+  margin: 6px 0 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.hint-text-sm {
+  margin: 10px 0 0;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+/* Baris checkbox + penjelasan (reset sesi, dsb.) */
+.check-row {
+  display: flex;
+  gap: 8px;
+  align-items: flex-start;
+  margin-top: 10px;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  cursor: pointer;
+}
+
+.check-row input[type="checkbox"] {
+  margin: 2px 0 0;
+  flex: 0 0 auto;
+  accent-color: var(--accent);
+}
+
+.check-row code {
+  font-size: 11.5px;
+}
+
+/* Daftar langkah bernomor */
+.steps {
+  margin: 0;
+  padding-left: 18px;
+  font-size: 13px;
+  line-height: 1.9;
+  color: var(--text-secondary);
+}
+
+.steps-sm {
+  margin: 6px 0 0;
+  padding-left: 18px;
+  font-size: 12px;
+  line-height: 1.85;
+  color: var(--text-secondary);
+}
+
+.steps li + li,
+.steps-sm li + li {
+  margin-top: 2px;
+}
+
+.steps b,
+.steps-sm b {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+/* Blok teks monospace multi-baris (raport, log ringkas) */
+/* ─── Sel tabel & baris kosong (dipakai app.js) ─── */
+.cell-muted { color: var(--text-muted); }
+.cell-strong { font-weight: 600; }
+.cell-name { font-weight: 500; }
+.cell-sub {
+  font-weight: 400;
+  font-size: 10.5px;
+  color: var(--text-muted);
+}
+.cell-truncate {
+  max-width: 320px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cell-truncate-lg {
+  max-width: 420px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.empty-row {
+  padding: 18px;
+  text-align: center;
+  color: var(--text-muted);
+}
+.empty-note {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+.palette-empty {
+  padding: 18px 12px;
+  text-align: center;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* Deskripsi di dalam modal konfirmasi */
+.modal-desc {
+  margin: 0 0 16px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text-secondary);
+}
+
+.mono-block {
+  margin: 0;
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+/* Blok ringkas (details) untuk konten panjang / troubleshooting */
+.details-block {
+  margin-top: 13px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.details-block > summary {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  cursor: pointer;
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text-secondary);
+  list-style: none;
+  user-select: none;
+}
+
+.details-block > summary::-webkit-details-marker {
+  display: none;
+}
+
+.details-block > summary::before {
+  content: "+";
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 15px;
+  height: 15px;
+  flex: 0 0 auto;
+  border-radius: 4px;
+  border: 1px solid var(--border-default);
+  background: var(--bg-elevated);
+  color: var(--accent-text);
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.details-block[open] > summary::before {
+  content: "-";
+}
+
+.details-block > summary:hover {
+  color: var(--text-primary);
+}
+
+.details-block > summary:focus-visible {
+  outline: 2px solid var(--accent-border);
+  outline-offset: 2px;
+  border-radius: 5px;
+}
+
+.details-block[open] > summary {
+  margin-bottom: 10px;
+}
+
+/* ─── WhatsApp Pairing ─── */
+.pairing-block {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-top: 13px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.pairing-block:first-child {
+  padding-top: 0;
+  border-top: none;
+}
+
+.pairing-block-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+.pairing-block-label .pairing-step-no {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 17px;
+  height: 17px;
+  border-radius: 4px;
+  border: 1px solid var(--accent-border);
+  background: var(--accent-soft);
+  color: var(--accent-text);
+  font-size: 10.5px;
+  letter-spacing: 0;
+}
+
+.pairing-code {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid var(--accent-border);
+  border-radius: 8px;
+  background: var(--accent-soft);
+}
+
+.pairing-code-label {
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--accent-text);
+}
+
+.pairing-code-value {
+  font-family: 'JetBrains Mono', ui-monospace, monospace;
+  font-variant-numeric: tabular-nums;
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: 0.16em;
+  color: var(--text-primary);
+  overflow-wrap: anywhere;
+}
+
+.pairing-code-meta {
+  font-size: 11.5px;
+  color: var(--text-muted);
+}
+
+.pairing-countdown {
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text-secondary);
+}
+
+.pairing-countdown[data-tone="warn"] {
+  color: var(--status-warn);
+}
+
+.pairing-countdown[data-tone="danger"] {
+  color: var(--status-danger);
+}
+
+.pairing-feedback {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-muted);
+}
+
+.pairing-feedback[data-tone="ok"] {
+  color: var(--status-ok);
+}
+
+.pairing-feedback[data-tone="error"] {
+  color: var(--status-danger);
+}
+
+.pairing-qr-wrap {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.pairing-qr-img {
+  display: block;
+  width: 100%;
+  max-width: 264px;
+  height: auto;
+  aspect-ratio: 1 / 1;
+  padding: 8px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  background: #ffffff;
+}
+
+.pairing-qr-note {
+  font-size: 12px;
+  line-height: 1.6;
+  text-align: center;
+  color: var(--text-muted);
+}
+
+/* Layar kecil: kode & QR diskalakan, tata letak mengikuti breakpoint global
+   (.two-col-grid dan .inline-form sudah punya aturan sendiri di atas) */
+@media (max-width: 767px) {
+  .pairing-code-value {
+    font-size: 19px;
+    letter-spacing: 0.12em;
+  }
+
+  .pairing-qr-img {
+    max-width: 220px;
+  }
+}
+
+@media (max-width: 480px) {
+  .pairing-code-value {
+    font-size: 17px;
+  }
+}

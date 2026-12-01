@@ -819,6 +819,10 @@ npm run panel
 
 # Uji otomatis seluruh endpoint, SSE, CLI, keamanan, & UI Cipi Panel:
 npm run test:panel
+
+# Buat file HTML mandiri (CSS + JS inline) untuk dibuka tanpa server:
+npm run panel:build
+# -> panel/public/panel-standalone.html ; index.html TIDAK diubah
 ```
 
 

@@ -1568,6 +1568,56 @@ async function main() {
     config.security.backupEncryptKey = saved.key;
   });
 
+  await step('Layout hygiene: view pairing tanpa inline style, komponen punya CSS, build tidak menimpa index.html', () => {
+    const pubDir = path.join(__dirname, '..', 'panel', 'public');
+    const html = fs.readFileSync(path.join(pubDir, 'index.html'), 'utf8');
+    const css = fs.readFileSync(path.join(pubDir, 'styles.css'), 'utf8');
+    const appJs = fs.readFileSync(path.join(pubDir, 'app.js'), 'utf8');
+
+    // 1) View pairing harus bebas inline style (hanya meter dinamis yang boleh).
+    const pairingStart = html.indexOf('id="view-pairing"');
+    const pairingEnd = html.indexOf('id="view-minecraft"');
+    assert.ok(pairingStart > 0 && pairingEnd > pairingStart, 'section view-pairing harus tetap ada');
+    const pairingHtml = html.slice(pairingStart, pairingEnd);
+    assert.equal(
+      (pairingHtml.match(/style="/g) || []).length,
+      0,
+      'view-pairing tidak boleh memakai inline style; pakai kelas di styles.css'
+    );
+
+    // 2) Inline style yang tersisa hanya untuk nilai dinamis (lebar/tinggi meter).
+    const inlineLeft = [...html.matchAll(/style="([^"]*)"/g)].map((m) => m[1]);
+    const dynamicOnly = inlineLeft.every((rule) => /^(width|height):\s*[\d.]+%?;?$/.test(rule.trim()));
+    assert.equal(dynamicOnly, true, `Inline style statis harus dipindah ke CSS (ditemukan: ${inlineLeft.join(' | ')})`);
+
+    // 3) Komponen pairing baru harus benar-benar ditata, bukan kelas yatim.
+    for (const cls of ['.pairing-code', '.pairing-code-value', '.pairing-qr-img', '.steps', '.details-block', '.check-row']) {
+      assert.ok(css.includes(`${cls} {`) || css.includes(`${cls},`), `styles.css harus mendefinisikan ${cls}`);
+    }
+    assert.ok(html.includes('class="pairing-code-value"'), 'markup kode pairing harus memakai .pairing-code-value');
+    assert.ok(appJs.includes("box.dataset.code"), 'app.js harus menyimpan kode di dataset untuk tombol copy');
+
+    // 4) Tidak ada kelas style-hook yatim (dulu sempat muncul terminal-bezel-head/vps-keys-bar).
+    const usedClasses = new Set();
+    for (const m of html.matchAll(/class="([^"]*)"/g)) {
+      m[1].split(/\s+/).filter(Boolean).forEach((c) => usedClasses.add(c));
+    }
+    const defined = new Set([...css.matchAll(/\.([a-zA-Z][a-zA-Z0-9_-]*)/g)].map((m) => m[1]));
+    const orphans = [...usedClasses].filter(
+      (c) => !defined.has(c) && !['ptero-power-btn', 'rcon-preset', 'theme-icon-moon', 'theme-icon-sun'].includes(c)
+    );
+    assert.deepEqual(orphans, [], `Kelas tanpa CSS: ${orphans.join(', ')}`);
+
+    // 5) panel:build tidak boleh menimpa index.html (sumber markup tunggal).
+    const buildScript = fs.readFileSync(path.join(__dirname, 'build-panel-html.js'), 'utf8');
+    assert.ok(buildScript.includes("read('index.html')"), 'build-panel-html.js harus membaca panel/public/index.html');
+    assert.ok(
+      !buildScript.includes("path.join(pubDir, 'index.html')") || !/writeFileSync\([^)]*index\.html/.test(buildScript),
+      'build script tidak boleh menulis ulang index.html'
+    );
+    assert.ok(buildScript.includes('panel-standalone.html'), 'build script harus menulis ke panel-standalone.html');
+  });
+
   await stopControlPanelServer();
   closeDatabase();
   fs.rmSync(tmpRoot, { recursive: true, force: true });
