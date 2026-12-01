@@ -10,6 +10,7 @@ package-lock.json
 
 # WhatsApp Session Auth
 session/
+session-backup-*/
 auth_info/
 auth_info_baileys/
 

@@ -248,12 +248,20 @@ async function main() {
     const panelServerJs = fs.readFileSync(path.join(__dirname, '..', 'panel-server.js'), 'utf8');
     assert.equal(panelServerJs.includes('RakaPratama'), false, 'panel-server.js tidak boleh berisi dummy dataset');
     assert.equal(appJs.includes('RakaPratama'), false, 'app.js tidak boleh berisi dummy dataset');
+
+    // Menu WhatsApp Pairing wajib ada di UI (bukan hanya di Runtime)
+    assert.ok(html.includes('id="view-pairing"'), 'index.html harus punya section view-pairing');
+    assert.ok(html.includes('id="waPairingForm"'), 'index.html harus punya form waPairingForm');
+    assert.ok(html.includes('id="waPairingForce"'), 'index.html harus punya opsi reset sesi (waPairingForce)');
+    assert.ok(appJs.includes('loadPairingView'), 'app.js harus memuat loader loadPairingView');
+    assert.ok(appJs.includes('/api/runtime/pairing'), 'app.js harus memanggil /api/runtime/pairing');
   });
 
   // 2. Boot Database, Commands & Panel Server
   await initDatabase();
   const loadedCmds = loadCommands();
   let waStatus = 'online';
+  let lastPairingOpts = null;
 
   attachBotRuntimeToPanel({
     getSock: () => ({
@@ -267,7 +275,27 @@ async function main() {
     disconnectWa: async () => {
       waStatus = 'offline';
     },
-    requestPairing: async (phone) => ({ ok: true, pairingCode: 'ABCD-1234', phone }),
+    requestPairing: async (phone, opts = {}) => {
+      lastPairingOpts = opts;
+      return {
+        ok: true,
+        pairingCode: 'ABCD-1234',
+        phone,
+        via: opts.force ? 'fresh' : 'existing',
+        reset: Boolean(opts.force),
+        archived: opts.force ? 'session-backup-test' : null,
+      };
+    },
+    getPairingInfo: () => ({
+      sessionDir: 'session',
+      sessionFiles: 2,
+      credsRegistered: waStatus === 'online',
+      status: waStatus,
+      botJid: '62811000999@s.whatsapp.net',
+      pairingCode: null,
+      lastError: null,
+      busy: false,
+    }),
     reloadCommands: () => {
       const r = loadCommands();
       return { commandsCount: r.count, aliasesCount: r.aliasCount };
@@ -403,6 +431,24 @@ async function main() {
     const pair = await req('/api/runtime/pairing', { method: 'POST', body: { phone: '6281234567890' } });
     assert.equal(pair.status, 200);
     assert.equal(pair.data.pairingCode, 'ABCD-1234');
+    assert.equal(lastPairingOpts.force, false, 'tanpa force harus minta kode biasa');
+
+    const pairForce = await req('/api/runtime/pairing', {
+      method: 'POST',
+      body: { phone: '6281234567890', force: true },
+    });
+    assert.equal(pairForce.status, 200);
+    assert.equal(pairForce.data.reset, true, 'force wajib mereset sesi lama');
+    assert.equal(lastPairingOpts.force, true, 'opsi force diteruskan ke bridge');
+
+    const pairStatus = await req('/api/pairing');
+    assert.equal(pairStatus.status, 200);
+    assert.equal(pairStatus.data.pairing.available, true, 'bridge bot harus siap pairing');
+    assert.equal(pairStatus.data.pairing.sessionDir, 'session');
+    assert.equal(pairStatus.data.wa.status, waStatus);
+
+    const pairBad = await req('/api/runtime/pairing', { method: 'POST', body: { phone: '12' } });
+    assert.equal(pairBad.status, 400, 'nomor pendek harus ditolak');
 
     const disc = await req('/api/power', { method: 'POST', body: { action: 'disconnect' } });
     assert.equal(disc.status, 200);
