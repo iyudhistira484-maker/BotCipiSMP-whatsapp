@@ -30,6 +30,7 @@ const {
   canReusePairingCode,
   shouldAutoRequestCode,
   requestWaPairing,
+  clearStalePairingCreds,
 } = require('../index');
 
 let pass = 0;
@@ -87,6 +88,46 @@ function eq(actual, expected, label) {
   check('Socket tanpa ws dianggap belum siap', () => {
     eq(isSocketOpen(null), false, 'null');
     eq(isSocketOpen({}), false, 'tanpa ws');
+  });
+
+  // Regresi bug nyata #2 (akar "kode pairing selalu ditolak"):
+  // requestPairingCode() menulis creds.me walau belum tertaut, lalu koneksi
+  // berikutnya memakai jalur LOGIN (bukan REGISTRASI) sehingga WhatsApp
+  // menolak semua kode baru. Sisa itu harus dibersihkan.
+  check('Sisa pairing gagal (me + pairingCode) dibersihkan saat belum terdaftar', () => {
+    const creds = {
+      registered: false,
+      me: { id: '6285194139174@s.whatsapp.net', name: '~' },
+      pairingCode: 'P3LEX976',
+      noiseKey: { private: 'n', public: 'n' },
+      signedIdentityKey: { private: 's', public: 's' },
+      pairingEphemeralKeyPair: { private: 'e', public: 'e' },
+      registrationId: 123,
+    };
+    eq(clearStalePairingCreds(creds), true, 'berubah');
+    eq(creds.me, undefined, 'me dihapus');
+    eq(creds.pairingCode, undefined, 'pairingCode dihapus');
+    eq(Boolean(creds.noiseKey), true, 'noiseKey tetap');
+    eq(Boolean(creds.pairingEphemeralKeyPair), true, 'pairingEphemeralKeyPair tetap');
+    eq(creds.registrationId, 123, 'registrationId tetap');
+  });
+  check('Sesi terdaftar tidak boleh diubah', () => {
+    const creds = { registered: true, me: { id: '628111@s.whatsapp.net' }, pairingCode: 'ABCD1234' };
+    eq(clearStalePairingCreds(creds), false, 'tidak berubah');
+    eq(creds.me.id, '628111@s.whatsapp.net', 'me utuh');
+  });
+  check('Sesi bersih tidak berubah', () => {
+    const creds = { registered: false, noiseKey: { private: 'n' } };
+    eq(clearStalePairingCreds(creds), false, 'tidak berubah');
+    eq(clearStalePairingCreds(null), false, 'null aman');
+  });
+  check('Hanya me atau hanya pairingCode tetap dibersihkan', () => {
+    const a = { registered: false, me: { id: 'x@s.whatsapp.net' } };
+    const b = { registered: false, pairingCode: 'ZZZZ9999' };
+    eq(clearStalePairingCreds(a), true, 'me saja');
+    eq(clearStalePairingCreds(b), true, 'pairingCode saja');
+    eq(a.me, undefined, 'me a');
+    eq(b.pairingCode, undefined, 'kode b');
   });
 
   const SOCK_A = { id: 'A' };

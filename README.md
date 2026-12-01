@@ -123,6 +123,8 @@ Kalau nomor bot ter-logout (`401` / "pairing keputus"), tidak perlu hapus folder
 >
 > **Kalau kode 8 digit terus ditolak WhatsApp, pakai QR:** di menu yang sama klik **Tampilkan QR** (centang *reset sesi* bila perlu), lalu di HP: WhatsApp → Perangkat Tertaut → Tautkan perangkat → scan QR yang muncul. QR berputar otomatis tiap ±20 detik dan panel memuat ulang sendiri. Jalur QR memakai gambar yang dibuat lokal (`qrcode`), jadi tetap jalan tanpa internet tambahan.
 >
+> **Sisa pairing gagal (penyebab paling sering kode ditolak):** `requestPairingCode()` di Baileys menulis `creds.me` ke folder `session` walau perangkat **belum** tertaut. Saat koneksi berikutnya (PM2 restart / `update-vps.sh`), Baileys melihat `creds.me` lalu memakai jalur **login** alih-alih **registrasi** — dan kode pairing baru selalu ditolak WhatsApp walau kodenya benar. Bot versi ini otomatis membuang sisa `me`/`pairingCode` setiap kali konek (kunci identitas tidak dihapus), jadi cukup **restart bot** lalu minta kode sekali lagi. Kalau belum yakin, buang manual: `rm -f session/creds.json`.
+>
 > **Diagnosa cepat di VPS**: `npm run doctor:pairing` — mengecek Node, isi folder `session`, koneksi ke `web.whatsapp.com` & GitHub, serta versi WhatsApp Web yang benar-benar dipakai (termasuk mendeteksi kasus "fetch gagal tapi dilaporkan latest").
 >
 > **Versi WhatsApp Web**: panel menampilkan versi yang dipakai Baileys (mis. `2.3000.1043857760 (latest)`). Kalau VPS tidak bisa mengambil versi terbaru, nilainya `(known-good)`/`(fallback)` dan WhatsApp bisa menolak pairing — set `WA_WEB_VERSION=2,3000,1043857760` (sesuai versi terbaru) di `.env` lalu restart.
