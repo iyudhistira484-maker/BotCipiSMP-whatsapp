@@ -41,8 +41,9 @@ Arsitektur bot ini sudah dilengkapi **Fallback Berlapis Otomatis** tanpa perlu m
 3. **Pembuat Stiker Gambar, Video & Stiker Bersuara (`lib/sticker.js` — Fase 2)**:
    - Stiker foto diproses langsung oleh `sharp` + `node-webpmux` (murni JS untuk metadata EXIF WhatsApp).
    - Stiker video/GIF memakai `@ffmpeg-installer/ffmpeg` (binary statis dari npm tanpa `apt install` di panel) dan otomatis beralih ke `ffmpeg` sistem bila tersedia.
-   - **Stiker bersuara** (`.stickeraudio` / `.sa`): video dipotong ke 7 detik pertama, lalu dibuat dua bagian sekaligus — stiker animasi WebP 512px **dan** voice note Opus (OGG, mono 48 kHz) berisi suara asli video. Voice note dikirim sebagai *reply* ke stiker sehingga di chat tampak menyatu sebagai "stiker yang ada suaranya".
-   - Catatan format: WhatsApp versi terbaru (2.26.47+) punya *sound sticker* satu gelembung, tetapi protobuf resmi yang dipakai Baileys belum punya field audio pada `StickerMessage` — jadi bot memakai pola stiker + voice note yang jalan di semua versi WhatsApp.
+   - **Stiker bersuara** (`.stickeraudio` / `.sa`): video dipotong ke 7 detik pertama, lalu stiker animasi WebP 512px diunggah **bersama** audio Opus (OGG, mono 48 kHz) berisi suara asli video dan dikirim sebagai **satu pesan**: ikon speaker muncul di pojok stiker, ketuk untuk memutar suaranya (fitur *sound sticker* WhatsApp).
+   - Detail teknis: audio ditempel ke dalam `stickerMessage.audioMessage` (field 26, `lib/wa-sound-sticker.js`). WAProto bawaan Baileys belum punya field itu, jadi `StickerMessage.encode` ditambal di runtime — penerima yang WhatsApp-nya belum mendukung tetap melihat stiker biasa.
+   - Cadangan (`.sa pisah`, atau otomatis bila unggah/encode gagal): stiker dikirim lalu voice note suara aslinya di-reply ke stiker tersebut.
 
 ---
 
@@ -688,7 +689,7 @@ Cara cepat mengambil ID grup: kirim `.grouplist add` dari grup tersebut (ID otom
 | **Ekonomi & Level** | `.pasar` (`jual`/`beli`/`batal`/`saya`), `.musim` (`hof`/`tutup`) | Marketplace escrow antar pemain & papan poin musim + Hall of Fame |
 | **Tools** | `.tr` (`translate`), `.ocr` | Terjemahan AI & baca teks dari gambar/screenshot (kuota harian `ai_tools`) |
 | **Tools** | `.sticker` (`.s` / `.s crop` / `.s Pack \| Author`), `.toimg` | Pembuat stiker foto & video/GIF ber-EXIF serta pengubah stiker menjadi PNG |
-| **Tools** | `.stickeraudio` (`.sa` / `.saudio` / `.stikersuara`) | Video bersuara menjadi stiker animasi **+ voice note suara aslinya** (dipotong 7 detik, `crop` & `Pack \| Author` didukung) |
+| **Tools** | `.stickeraudio` (`.sa` / `.saudio` / `.stikersuara`) | Video bersuara menjadi **stiker bersuara** (ikon speaker, suara asli video; dipotong 7 detik, `crop`, `pisah` & `Pack \| Author` didukung) |
 | **Tools** | `.tiktok` (`.tt`), `.ig`, `.yt` / `.ytmp3`, `.dl` | Downloader TikTok tanpa WM, Reels/Post IG, YouTube MP4/MP3 & auto-router dengan fallback API + info sisa limit |
 | **Minecraft & AI** | `.server` (`.mc` / `.ip`), `.ai` (`.tanya`) | Kartu status server Minecraft (Java + Geyser Bedrock) via `mcsrvstat` & chat AI multi-provider berlimit harian |
 | **Minecraft & AI** | `.link` (`bedrock` / `verif`), `.unlink`, `.akun`, `.tukar` | Verifikasi akun WA $\leftrightarrow$ Minecraft Java/Bedrock, info jam bermain, & tukar koin ke item in-game berkuota harian (auto-refund bila gagal) |
