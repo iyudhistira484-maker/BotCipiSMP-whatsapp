@@ -123,7 +123,9 @@ Kalau nomor bot ter-logout (`401` / "pairing keputus"), tidak perlu hapus folder
 >
 > **Kalau kode 8 digit terus ditolak WhatsApp, pakai QR:** di menu yang sama klik **Tampilkan QR** (centang *reset sesi* bila perlu), lalu di HP: WhatsApp → Perangkat Tertaut → Tautkan perangkat → scan QR yang muncul. QR berputar otomatis tiap ±20 detik dan panel memuat ulang sendiri. Jalur QR memakai gambar yang dibuat lokal (`qrcode`), jadi tetap jalan tanpa internet tambahan.
 >
-> **Versi WhatsApp Web**: panel menampilkan versi yang dipakai Baileys (mis. `2.3000.1043857760 (latest)`). Kalau VPS tidak bisa mengambil versi terbaru, nilainya `(fallback)` dan WhatsApp bisa menolak pairing — set `WA_WEB_VERSION=2,3000,1043857760` (sesuai versi terbaru) di `.env` lalu restart.
+> **Diagnosa cepat di VPS**: `npm run doctor:pairing` — mengecek Node, isi folder `session`, koneksi ke `web.whatsapp.com` & GitHub, serta versi WhatsApp Web yang benar-benar dipakai (termasuk mendeteksi kasus "fetch gagal tapi dilaporkan latest").
+>
+> **Versi WhatsApp Web**: panel menampilkan versi yang dipakai Baileys (mis. `2.3000.1043857760 (latest)`). Kalau VPS tidak bisa mengambil versi terbaru, nilainya `(known-good)`/`(fallback)` dan WhatsApp bisa menolak pairing — set `WA_WEB_VERSION=2,3000,1043857760` (sesuai versi terbaru) di `.env` lalu restart.
 
 > Menu ini butuh panel yang berjalan **di dalam proses bot** (PM2 `cipismp-wa-bot` / `npm start`). Kalau panel dijalankan terpisah dengan `npm run panel`, menunya menampilkan mode *standalone* dan kode pairing harus diminta dari terminal bot.
 

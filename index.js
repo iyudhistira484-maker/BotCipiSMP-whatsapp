@@ -66,6 +66,8 @@ let pairingBusy = false;
 
 /** Kode pairing WhatsApp hanya berlaku ~60 detik; jangan pernah buat kode kedua saat masih hidup. */
 const PAIRING_CODE_TTL_MS = 60 * 1000;
+/** Versi WhatsApp Web terbaru dari Baileys master (dipakai bila VPS gagal fetch). */
+const KNOWN_WA_WEB_VERSION = [2, 3000, 1056491763];
 let pairingFlow = {
   active: false,
   source: null,
@@ -1044,7 +1046,10 @@ async function requestPairingCodeOn(sock, phone) {
     socket: sock,
   };
   pairingStage = 'code-issued';
-  logger.info('PAIRING', `Kode pairing dibuat untuk ${maskPhone(phone)} (berlaku ~60 detik)`);
+  logger.info(
+    'PAIRING',
+    `Kode pairing untuk ${maskPhone(phone)}: ${formatted} (berlaku ~60 detik, tanpa tanda hubung)`
+  );
   return formatted;
 }
 
@@ -1334,24 +1339,38 @@ async function connectWhatsApp(options = {}) {
     try {
       const versionInfo = await Promise.race([
         fetchLatestBaileysVersion(),
-        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 8000)),
+        new Promise((_, reject) => setTimeout(() => reject(new Error('timeout')), 10000)),
       ]);
-      if (versionInfo?.version) {
+      // Baileys mengembalikan versi BAWAAN dengan isLatest=false kalau fetch gagal.
+      // Versi bawaan paket ini terlalu lama → WhatsApp menolak pairing.
+      if (versionInfo?.version && versionInfo.isLatest !== false) {
         version = versionInfo.version;
         waVersionSource = 'latest';
+      } else {
+        version = KNOWN_WA_WEB_VERSION;
+        waVersionSource = 'known-good';
+        if (versionInfo?.error) {
+          logger.warn('WA', `Fetch versi WhatsApp Web gagal: ${versionInfo.error.message || versionInfo.error}`);
+        }
       }
     } catch {
-      // Gunakan versi bawaan paket Baileys bila offline / dibatasi firewall panel
-      waVersionSource = 'fallback';
+      // VPS tidak bisa mengambil versi terbaru (firewall/GitHub diblokir).
+      // Versi bawaan paket ini terlalu lama dan membuat WhatsApp menolak pairing,
+      // jadi pakai versi known-good yang diambil dari Baileys master.
+      version = KNOWN_WA_WEB_VERSION;
+      waVersionSource = 'known-good';
     }
   }
   waWebVersion = version ? version.join('.') : null;
-  if (waVersionSource === 'fallback') {
+  if (waVersionSource === 'known-good') {
     logger.warn(
       'WA',
-      'Gagal mengambil versi WhatsApp Web terbaru — memakai versi bawaan Baileys. Kalau pairing ditolak, set WA_WEB_VERSION di .env.'
+      `Gagal mengambil versi WhatsApp Web terbaru — memakai ${KNOWN_WA_WEB_VERSION.join(
+        '.'
+      )} (known-good). Set WA_WEB_VERSION di .env bila WhatsApp menolak pairing.`
     );
   }
+  logger.info('WA', `WhatsApp Web version: ${waWebVersion} (${waVersionSource})`);
 
   const sock = makeWASocket({
     ...(version ? { version } : {}),
