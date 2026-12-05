@@ -208,6 +208,27 @@ if [ "$(id -u)" -eq 0 ] && [ "$TARGET_USER" != "root" ]; then
 fi
 cd "$APP_DIR" 2>/dev/null || [ "$DRY_RUN" -eq 1 ] || die "Tidak bisa masuk ke $APP_DIR."
 
+# ── Generator acak tanpa bergantung pada Node.js ───────────────────────
+# Node baru dipasang di langkah 3; di VPS benar-benar baru perintah `node`
+# belum ada, dan dulu ini membuat dry-run gagal ("node: command not found").
+rand_hex() { # rand_hex BYTES
+  local n="${1:-16}"
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -hex "$n"
+  else
+    od -An -tx1 -N "$n" /dev/urandom | tr -d ' \n'
+  fi
+}
+
+rand_url() { # rand_url BYTES -> base64url tanpa padding (aman untuk .env)
+  local n="${1:-12}"
+  if command -v openssl >/dev/null 2>&1; then
+    openssl rand -base64 "$n" | tr '+/' '-_' | tr -d '=\n'
+  else
+    od -An -tx1 -N "$n" /dev/urandom | tr -d ' \n'
+  fi
+}
+
 # ── 6. .env ────────────────────────────────────────────────────────────
 bold "6/10 Konfigurasi .env"
 ENV_FILE="$APP_DIR/.env"
@@ -228,6 +249,22 @@ env_set() { # env_set KEY VALUE [KEY VALUE ...]
       i=$((i + 2))
     done
     dim "(dry-run) set .env:$shown"
+    return 0
+  fi
+  if ! command -v node >/dev/null 2>&1; then
+    # Fallback tanpa Node.js (mis. langkah 6 dijalankan sebelum Node terpasang).
+    local i=1 key value existing
+    while [ "$i" -le "$#" ]; do
+      key="${!i}"
+      value="$(eval "printf '%s' \"\${$((i + 1))}\"")"
+      existing="$(sed -n "s/^${key}=//p" "$ENV_FILE" 2>/dev/null | tail -n1)"
+      if [ -n "$existing" ] || sed -n "s/^\(${key}\)=.*/\1/p" "$ENV_FILE" 2>/dev/null | grep -qx "$key"; then
+        sed -i "s|^${key}=.*|${key}=${value}|" "$ENV_FILE"
+      else
+        printf '%s=%s\n' "$key" "$value" >>"$ENV_FILE"
+      fi
+      i=$((i + 2))
+    done
     return 0
   fi
   node - "$ENV_FILE" "$@" <<'NODE'
@@ -275,7 +312,11 @@ PANEL_PASSWORD="$(env_get PANEL_PASSWORD)"
 if [ -z "$PANEL_PASSWORD" ]; then
   PANEL_PASSWORD="$PASS_ARG"
   if [ -z "$PANEL_PASSWORD" ]; then
-    PANEL_PASSWORD="$(node -e 'process.stdout.write(require("crypto").randomBytes(12).toString("base64url"))')"
+    if [ "$DRY_RUN" -eq 1 ]; then
+      PANEL_PASSWORD="akan-dibuat-acak"
+    else
+      PANEL_PASSWORD="$(rand_url 12)"
+    fi
   fi
 fi
 
@@ -301,7 +342,11 @@ env_set "${ENV_PAIRS[@]}"
 # Password/secret hanya ditulis bila belum ada (jangan menimpa yang sudah dipakai).
 if [ -z "$(env_get PANEL_PASSWORD)" ]; then env_set PANEL_PASSWORD "$PANEL_PASSWORD"; fi
 if [ -z "$(env_get PANEL_SESSION_SECRET)" ]; then
-  env_set PANEL_SESSION_SECRET "$(node -e 'process.stdout.write(require("crypto").randomBytes(32).toString("hex"))')"
+  if [ "$DRY_RUN" -eq 1 ]; then
+    env_set PANEL_SESSION_SECRET "(akan dibuat acak)"
+  else
+    env_set PANEL_SESSION_SECRET "$(rand_hex 32)"
+  fi
 fi
 run chmod 600 "$ENV_FILE"
 if [ "$DRY_RUN" -eq 0 ]; then ok "Konfigurasi dasar tersimpan di .env (chmod 600)."; fi
@@ -349,6 +394,7 @@ else
     || warn "enable-panel.sh melaporkan masalah — cek log PM2."
 fi
 
+HTTPS_OK=0
 if [ "$DO_DOMAIN" -eq 1 ]; then
   if ! command -v caddy >/dev/null 2>&1; then
     info "Memasang Caddy (HTTPS otomatis)..."
@@ -392,8 +438,20 @@ CADDY
   if [ "$DRY_RUN" -eq 1 ]; then
     dim "(dry-run) bash scripts/enable-domain.sh $DOMAIN"
   else
-    bash "$APP_DIR/scripts/enable-domain.sh" "$DOMAIN" \
-      || warn "Domain belum aktif — ulangi setelah DNS benar."
+    bash "$APP_DIR/scripts/enable-domain.sh" "$DOMAIN" || true
+    # Sertifikat kadang baru siap beberapa detik setelah reload — verifikasi sendiri
+    # supaya ringkasan tidak pernah mengklaim HTTPS aktif padahal belum.
+    for _try in 1 2 3 4 5 6; do
+      if curl -fsS --max-time 5 "https://$DOMAIN/healthz" 2>/dev/null | grep -q cipisamp-wa-bot; then
+        HTTPS_OK=1; break
+      fi
+      sleep 5
+    done
+    if [ "$HTTPS_OK" -eq 1 ]; then
+      ok "HTTPS $DOMAIN aktif (sertifikat terbit, panel membalas)."
+    else
+      warn "HTTPS $DOMAIN belum aktif — DNS/port 80-443 belum siap. Panel masih bisa diakses lewat SSH tunnel (lihat ringkasan)."
+    fi
   fi
 fi
 
@@ -406,8 +464,16 @@ if [ "$DO_FIREWALL" -eq 1 ] && command -v ufw >/dev/null 2>&1; then
     as_root ufw allow 22/tcp >/dev/null 2>&1 || true
     as_root ufw allow 80/tcp >/dev/null 2>&1 || true
     as_root ufw allow 443/tcp >/dev/null 2>&1 || true
+    if [ "$DO_DOMAIN" -eq 0 ]; then
+      # Tanpa domain, panel hanya bisa dijangkau lewat IP:port -> port harus dibuka.
+      as_root ufw allow "$PORT_ARG"/tcp >/dev/null 2>&1 || true
+    fi
     as_root ufw --force enable >/dev/null 2>&1 || warn "ufw gagal diaktifkan (lanjut tanpa firewall)."
-    ok "Firewall: 22, 80, 443 terbuka."
+    if [ "$DO_DOMAIN" -eq 0 ]; then
+      ok "Firewall: 22, 80, 443, $PORT_ARG terbuka."
+    else
+      ok "Firewall: 22, 80, 443 terbuka."
+    fi
   fi
 else
   dim "Firewall dilewati."
@@ -430,8 +496,18 @@ if [ "$DRY_RUN" -eq 0 ]; then
   {
     echo "# CipiSMP Bot — catatan deploy ($(date '+%Y-%m-%d %H:%M %Z'))"
     echo "Folder   : $APP_DIR"
-    echo "Domain   : $([ "$DO_DOMAIN" -eq 1 ] && echo "https://$DOMAIN" || echo "http://${PUBLIC_IP:-<IP>}:$PORT_ARG")"
-    echo "Panel IP : http://${PUBLIC_IP:-<IP>}:$PORT_ARG"
+    if [ "$HTTPS_OK" -eq 1 ]; then
+      echo "Domain   : https://$DOMAIN (aktif)"
+    elif [ "$DO_DOMAIN" -eq 1 ]; then
+      echo "Domain   : https://$DOMAIN (BELUM aktif — perbaiki record A, lalu: bash scripts/enable-domain.sh $DOMAIN)"
+    else
+      echo "Panel    : http://${PUBLIC_IP:-<IP>}:$PORT_ARG"
+    fi
+    if [ "$HTTPS_OK" -eq 1 ]; then
+      echo "Panel IP : http://${PUBLIC_IP:-<IP>}:$PORT_ARG (tertutup firewall, pakai domain)"
+    else
+      echo "Panel IP : http://${PUBLIC_IP:-<IP>}:$PORT_ARG (hanya via SSH tunnel: ssh -L $PORT_ARG:127.0.0.1:$PORT_ARG root@${PUBLIC_IP:-<IP>})"
+    fi
     echo "Username : admin"
     echo "Password : ${FINAL_PASS:-lihat .env}"
     echo "PM2      : pm2 logs cipismp-wa-bot --lines 60 --nostream"
@@ -443,7 +519,22 @@ fi
 echo
 bold "══════ ʀɪɴɢᴋᴀsᴀɴ ══════"
 if [ "$PANEL_OK" -eq 1 ]; then ok "Panel membalas health check."; else warn "Panel belum membalas — cek: pm2 logs cipismp-wa-bot --lines 60 --nostream"; fi
-if [ "$DO_DOMAIN" -eq 1 ]; then info "Panel : https://$DOMAIN"; else info "Panel : http://${PUBLIC_IP:-<IP>}:$PORT_ARG"; fi
+if [ "$HTTPS_OK" -eq 1 ]; then
+  info "Panel : https://$DOMAIN"
+elif [ "$DO_DOMAIN" -eq 1 ] && [ "$DRY_RUN" -eq 0 ]; then
+  warn "Panel : https://$DOMAIN belum siap (DNS/sertifikat)."
+  echo "  Akses sementara lewat SSH tunnel dari laptop:"
+  echo "    ssh -L $PORT_ARG:127.0.0.1:$PORT_ARG root@${PUBLIC_IP:-<IP>}"
+  echo "    lalu buka http://localhost:$PORT_ARG"
+  echo "  Atau buka port panel untuk sementara (tutup lagi setelah HTTPS hidup):"
+  echo "    sudo ufw allow $PORT_ARG/tcp"
+  echo "  Setelah record A $DOMAIN -> ${PUBLIC_IP:-<IP>} aktif:"
+  echo "    bash scripts/enable-domain.sh $DOMAIN && sudo ufw delete allow $PORT_ARG/tcp"
+elif [ "$DO_DOMAIN" -eq 1 ]; then
+  info "Panel : https://$DOMAIN (setelah DNS benar)"
+else
+  info "Panel : http://${PUBLIC_IP:-<IP>}:$PORT_ARG"
+fi
 info "User  : admin"
 info "Pass  : ${FINAL_PASS:-<lihat .env>}"
 if [ "$DRY_RUN" -eq 0 ]; then info "Catatan tersimpan di $NOTES (chmod 600)"; fi
