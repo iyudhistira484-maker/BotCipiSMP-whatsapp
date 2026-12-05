@@ -2551,7 +2551,13 @@
     const pr = (data && data.pairing) || {};
     const wa = (data && data.wa) || {};
     const online = String(wa.status || pr.status || '').toLowerCase() === 'online';
-    if (online || pr.credsRegistered || pr.qrAvailable || state.pairingAutoStarted) return;
+    // Kode 8 digit yang masih berlaku jangan ditimpa sesi QR baru: socket-nya sama,
+    // dan memulai QR akan menghanguskan kode yang sedang diketik pengguna.
+    const codeActive =
+      Boolean(pr.pairingCode) && Number(pr.pairingExpiresAt || 0) > Date.now();
+    if (online || pr.credsRegistered || pr.qrAvailable || codeActive || state.pairingAutoStarted) {
+      return;
+    }
     if (pr.available === false) return;
     state.pairingAutoStarted = true;
     await startWaQr({ silent: true });
