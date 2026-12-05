@@ -723,11 +723,11 @@ Cara cepat mengambil ID grup: kirim `.grouplist add` dari grup tersebut (ID otom
 
 ---
 
-## 11. Daftar Command Lengkap (Fase 1 s/d Fase 12 — 114 Command Utama)
+## 11. Daftar Command Lengkap (Fase 1 s/d Fase 12 — 115 Command Utama)
 
 | Kategori | Command | Fungsi Singkat |
 |---|---|---|
-| **Info** | `.menu` (`all` / `<kategori>`), `.ping`, `.profil`, `.vip`, `.owner` | Kartu menu utama, status respon & RAM, kartu profil kustom, cek masa aktif Sakura VIP, & vCard Owner |
+| **Info** | `.menu` (`all` / `<kategori>`), `.ping`, `.profil`, `.vip`, `.owner`, `.cekjid` | Kartu menu utama, status respon & RAM, kartu profil kustom, cek masa aktif Sakura VIP, vCard Owner, & diagnosa JID/nomor owner |
 | **Grup** | `.welcome` (`on`/`off`/`setjoin`/`setleave`/`test`) | Kartu sambutan & perpisahan member bergambar |
 | **Grup** | `.antilink` (`on`/`off`), `.antispam` (`on`/`off`), `.mute` (`on`/`off`) | Sensor tautan luar otomatis, pelindung banjir pesan (masuk sistem warn → mute/kick), & bisukan bot di grup |
 | **Grup** | `.warn` (`list`), `.unwarn`, `.faq` (`tambah`/`hapus`/`statistik`) | Peringatan bertingkat + auto-mute, & auto-responder FAQ berbasis kata kunci |
@@ -770,7 +770,7 @@ Cara cepat mengambil ID grup: kirim `.grouplist add` dari grup tersebut (ID otom
 ### Fitur Utama Cipi Panel (`CP`)
 - **Brand & Tema Ganda**: Monogram **`CP` (Cipi Panel)** dengan dukungan penuh **Dark Mode** (`Zinc Carbon`) & **Light Mode** (`Daylight Slate`), font lokal *self-hosted* (`Inter` + `JetBrains Mono`), dan angka `tabular-nums`.
 - **Real-Time Telemetry & Live Console (`SSE /api/stream`)**: Grafik HiDPI 60-sampel untuk CPU %, Node RSS / V8 Heap, Event-Loop Latency (`ms`), serta *live console* interaktif (`help`, `status`, `mem`, `reload`, `gc`, `backup`, `say <jid> <pesan>`).
-- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (114 command + insiden watchdog + raport mingguan), `WhatsApp Pairing` (kode 8 digit, reset sesi rusak, status ONLINE/UNPAIRED live), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
+- **8 Modul Operasional**: `Console & Graphs`, `VPS Terminal`, `Runtime & Commands` (115 command + insiden watchdog + raport mingguan), `WhatsApp Pairing` (kode 8 digit, reset sesi rusak, status ONLINE/UNPAIRED live), `Minecraft & Wings` (probe server + power + RCON ber-whitelist), `Users & Economy` (inspektor koin/VIP/ban), `Broadcast & Tickets` (broadcast langsung + **Scheduled Broadcasts** tersegmentasi & **Community Goals**), `Backups & Storage` (snapshot `.db` + WAL checkpoint + restore 1 klik), `Security & 2FA` (TOTP, sesi per-device, audit terminal, warn/mute + anti-raid, serta **Panel Staff & Roles** multi-user), dan `Audit & Access` (`HMAC-SHA256` session + rate-limiter + permission matrix per role + allowlist IP & lockout persisten) — dilengkapi kartu *Health Check (Doctor)*, *Top Commands*, *Cloud Backup*, *Season Leaderboard*, *Player Marketplace*, *Attendance Events*, *Anti-Kasar Filter*, *Security Posture & Audit Chain*, dan halaman publik `/status`.
 
 ### Cara Pasang Cipi Panel di VPS (satu perintah)
 
