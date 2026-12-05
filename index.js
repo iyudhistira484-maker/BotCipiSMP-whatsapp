@@ -81,13 +81,13 @@ let lastConnectionError = null;
 let latestQr = null;
 let latestQrAt = 0;
 /**
- * Baileys memutar QR tiap 20 detik (ref pertama 60 detik). QR yang lebih tua dari
- * 25 detik sudah tidak bisa dipakai scan — WhatsApp membalas "tidak bisa menautkan
- * perangkat, periksa koneksi internet ponsel". Panel tidak boleh menampilkannya.
+ * Ref QR pertama berlaku 60 detik, ref berikutnya 20 detik (qrTimeout Baileys).
+ * Panel dianggap masih aman menampilkan QR sampai 45 detik; lebih tua dari itu
+ * WhatsApp menolak dengan pesan "periksa koneksi internet ponsel".
  */
-const QR_FRESH_MS = 25000;
-/** QR segar boleh dipakai ulang oleh permintaan baru (tidak boleh > QR_FRESH_MS). */
-const QR_REUSE_TTL_MS = 20000;
+const QR_FRESH_MS = 45000;
+/** QR yang masih ditampilkan TIDAK boleh dihapus oleh permintaan QR baru. */
+const QR_REUSE_TTL_MS = QR_FRESH_MS;
 let qrEvents = 0;
 /** Mode pairing yang dikehendaki: 'qr' | 'code' | null (mencegah auto-pairing menabrak QR) */
 let desiredPairingMode = null;
@@ -1324,6 +1324,28 @@ async function startQrPairingSession({ force = false } = {}) {
       ok: false,
       code: 'already_linked',
       error: 'Bot sudah tertaut dan online. Centang "reset sesi" kalau memang mau mengganti nomor.',
+    };
+  }
+
+  // Kode 8 digit yang masih berlaku menempati socket yang sama: memulai sesi QR
+  // akan mengarsipkan sesi dan membuat kode itu hangus (gejala "kode selalu gagal").
+  if (
+    !force &&
+    pairingFlow.active &&
+    pairingFlow.code &&
+    pairingFlow.issuedAt &&
+    Date.now() - pairingFlow.issuedAt < PAIRING_CODE_TTL_MS
+  ) {
+    const sisaDetik = Math.max(
+      0,
+      Math.ceil((PAIRING_CODE_TTL_MS - (Date.now() - pairingFlow.issuedAt)) / 1000)
+    );
+    logger.info('PAIRING', `Permintaan QR ditolak: kode pairing masih aktif (${sisaDetik}s).`);
+    return {
+      ok: false,
+      code: 'code_active',
+      error: `Kode pairing 8 digit masih berlaku (${sisaDetik} detik). Masukkan kodenya dulu di WhatsApp, atau centang "reset sesi" untuk pindah ke QR.`,
+      pairingExpiresAt: pairingFlow.issuedAt + PAIRING_CODE_TTL_MS,
     };
   }
 
