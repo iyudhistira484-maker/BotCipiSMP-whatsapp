@@ -49,6 +49,42 @@ Arsitektur bot ini sudah dilengkapi **Fallback Berlapis Otomatis** tanpa perlu m
 
 ## 2. Instalasi Cepat (Panel & VPS)
 
+### Deploy VPS baru (Ubuntu 22/24) — satu perintah
+
+```bash
+# Di VPS baru, sebagai root (atau user dengan sudo):
+git clone https://github.com/iyudhistira484-maker/BotCipiSMP-whatsapp.git ~/BotCipiSMP-whatsapp
+cd ~/BotCipiSMP-whatsapp
+
+# Lihat rencananya dulu (tidak mengubah apa pun):
+bash scripts/deploy-vps.sh --dry-run --owner 6285194139174
+
+# Jalankan pemasangan sebenarnya:
+bash scripts/deploy-vps.sh --owner 6285194139174
+# domain panel default: bot.cipismp.my.id (pakai --domain lain, atau --no-domain)
+```
+
+Yang dikerjakan `scripts/deploy-vps.sh` (idempoten — aman diulang):
+
+| # | Langkah |
+|---|---|
+| 1 | Preflight: OS Ubuntu/Debian, RAM, disk, akses sudo |
+| 2 | Paket dasar: `git`, `curl`, `build-essential`, `python3`, `ufw`, `dnsutils` |
+| 3 | Node.js 22 LTS (hanya bila belum ada / masih < 20) |
+| 4 | PM2 global |
+| 5 | Clone repo — atau *fast-forward* bila folder sudah ada (dilewati kalau ada perubahan lokal) |
+| 6 | `.env`: owner, `TZ=Asia/Jakarta`, panel aktif, password + `PANEL_SESSION_SECRET` acak, `chmod 600`, placeholder `PAIRING_NUMBER` dikosongkan agar QR panel jalan |
+| 7 | `install.sh` (folder runtime, yt-dlp, `npm install`) |
+| 8 | `pm2 start` + `pm2 save` + `pm2 startup` (auto-start setelah reboot) |
+| 9 | Panel aktif (`enable-panel.sh`) + domain HTTPS via Caddy (`enable-domain.sh`; Caddy dipasang otomatis) |
+| 10 | Firewall 22/80/443, health check, `doctor:pairing`, ringkasan + catatan di `.deploy-notes.txt` (chmod 600) |
+
+Opsi lain: `--dir`, `--branch`, `--phone`, `--port`, `--password`, `--no-domain`, `--no-firewall`, `--yes`, `--dry-run`, `--help`.
+
+Setelah selesai: buka panel → menu **WhatsApp Pairing** → scan QR (atau minta kode 8 digit). Update berikutnya cukup `bash scripts/update-vps.sh`.
+
+### Instalasi manual (VPS yang sudah ada)
+
 ```bash
 # 1. Jalankan installer otomatis (membuat folder, menyalin .env, dan memasang paket)
 bash ./install.sh

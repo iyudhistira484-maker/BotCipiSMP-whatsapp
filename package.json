@@ -32,7 +32,9 @@
     "panel:enable": "bash scripts/enable-panel.sh",
     "panel:domain": "bash scripts/enable-domain.sh",
     "panel:diagnose": "bash scripts/diagnose-domain.sh",
-    "verify:stickeraudio": "node scripts/verify-sticker-audio.js"
+    "verify:stickeraudio": "node scripts/verify-sticker-audio.js",
+    "deploy:vps": "bash scripts/deploy-vps.sh",
+    "verify:deploy": "node scripts/verify-deploy.js"
   },
   "dependencies": {
     "@ffmpeg-installer/ffmpeg": "1.1.0",
