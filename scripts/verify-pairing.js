@@ -64,6 +64,13 @@ function eq(actual, expected, label) {
       'QR 5 detik harus dipakai ulang'
     ));
 
+  check('QR 22 detik tidak dipakai ulang (WhatsApp menolak QR > 25 detik)', () =>
+    eq(
+      canReusePairingQr({ qr: 'ref-1', qrAt: Date.now() - 22000 }),
+      false,
+      'QR 22 detik harus dibuat baru'
+    ));
+
   check('QR kedaluwarsa tidak dipakai ulang', () =>
     eq(
       canReusePairingQr({ qr: 'ref-1', qrAt: Date.now() - 60000 }),

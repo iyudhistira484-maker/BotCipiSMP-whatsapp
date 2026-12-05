@@ -13,6 +13,7 @@
     pairingCodeTimer: null,
     pairingQrTimer: null,
     pairingAutoStarted: false,
+    pairingStaleRetryAt: 0,
     overview: null,
     telemetryHistory: [],
     consoleEntries: [],
@@ -2479,10 +2480,24 @@
       } else {
         wrap.classList.add('hidden');
         if (status && !quiet) {
-          status.textContent =
-            data.reason === 'standalone'
-              ? 'QR hanya tersedia saat panel berjalan di dalam proses bot.'
-              : 'QR belum tersedia — sedang menyiapkan sesi. Tunggu beberapa detik atau klik "Tampilkan QR".';
+          if (data.reason === 'standalone') {
+            status.textContent = 'QR hanya tersedia saat panel berjalan di dalam proses bot.';
+          } else if (data.reason === 'stale') {
+            status.textContent =
+              'QR sebelumnya sudah kedaluwarsa — QR baru sedang disiapkan, tunggu ±20 detik lalu scan.';
+          } else {
+            status.textContent =
+              'QR belum tersedia — sedang menyiapkan sesi. Tunggu beberapa detik atau klik "Tampilkan QR".';
+          }
+        }
+        // QR basi = socket berhenti memutar QR. Minta sesi QR baru, maksimal
+        // sekali per 30 detik supaya tidak berkedip terus.
+        if (data.reason === 'stale') {
+          const now = Date.now();
+          if (!state.pairingStaleRetryAt || now - state.pairingStaleRetryAt > 30000) {
+            state.pairingStaleRetryAt = now;
+            startWaQr({ silent: true }).catch(() => {});
+          }
         }
       }
     } catch (err) {
