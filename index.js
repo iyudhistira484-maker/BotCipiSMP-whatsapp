@@ -704,11 +704,19 @@ async function handleIncomingMessage(sock, msg) {
 
   // 6. Validasi flag command (ownerOnly, premiumOnly, groupOnly, adminOnly)
   if (cmd.ownerOnly && !senderIsOwner) {
+    // Tampilkan nomor yang terbaca bot supaya salah isi OWNER_NUMBERS langsung
+    // kelihatan (tanpa harus buka log VPS).
+    const terbaca = senderNumber
+      ? `${senderNumber.slice(0, 4)}****${senderNumber.slice(-3)}`
+      : '(tidak terbaca — JID @lid)';
+    const jumlahOwner = Array.isArray(config.ownerNumbers) ? config.ownerNumbers.length : 0;
     await sock.sendMessage(
       chatJid,
       {
         text: formatError('Khusus Owner', [
           `Command ${mono(`${activePrefix}${cmd.name}`)} hanya bisa dijalankan oleh Owner ya kak ♡`,
+          `Nomor terbaca: ${mono(terbaca)} · Owner terdaftar: ${mono(String(jumlahOwner || 'kosong'))}`,
+          `Cek detail dengan ${mono(`${activePrefix}cekjid`)}`,
         ]),
       },
       { quoted: msg }
