@@ -80,6 +80,8 @@ let pairingStage = 'idle';
 let lastConnectionError = null;
 let latestQr = null;
 let latestQrAt = 0;
+/** QR Baileys berganti tiap ~20-30 detik; selama <45 detik masih layak dipakai ulang. */
+const QR_REUSE_TTL_MS = 45000;
 let qrEvents = 0;
 /** Mode pairing yang dikehendaki: 'qr' | 'code' | null (mencegah auto-pairing menabrak QR) */
 let desiredPairingMode = null;
@@ -986,6 +988,17 @@ function shouldAutoRequestCode({ registered, pairingRequestedFlag, suppressAutoP
   return true;
 }
 
+/**
+ * QR yang masih segar dipakai ulang. Tanpa ini, setiap kali menu pairing dibuka
+ * panel memanggil /api/pairing/qr/start → sesi diarsipkan + socket baru dibuat,
+ * dan QR yang sedang ditampilkan ikut terhapus (gejala "loading terus").
+ */
+function canReusePairingQr({ qr, qrAt, now = Date.now(), force = false, ttl = QR_REUSE_TTL_MS }) {
+  if (force) return false;
+  if (!qr || !qrAt) return false;
+  return now - qrAt >= 0 && now - qrAt < ttl;
+}
+
 /** Pakai ulang kode yang masih hidup (klik ganda tidak boleh menghanguskan kode) */
 function canReusePairingCode(flow, { phone, sock, force = false, now = Date.now(), ttl = PAIRING_CODE_TTL_MS }) {
   if (force || !flow || !flow.active || !flow.code) return false;
@@ -1308,6 +1321,19 @@ async function startQrPairingSession({ force = false } = {}) {
     };
   }
 
+  // QR masih hidup → jangan reset sesi/socket. Klik "Tampilkan QR" berulang kali
+  // atau panel yang auto-start saat menu dibuka tidak boleh menghapus QR aktif.
+  if (canReusePairingQr({ qr: latestQr, qrAt: latestQrAt, force })) {
+    logger.info('PAIRING', 'QR masih aktif — permintaan QR baru dilewati (pakai QR yang ada).');
+    return {
+      ok: true,
+      reused: true,
+      reset: false,
+      archived: null,
+      message: 'QR masih aktif — scan QR yang tampil (berganti otomatis).',
+    };
+  }
+
   pairingBusy = true;
   pairingStage = 'waiting-qr';
   desiredPairingMode = 'qr';
@@ -1456,13 +1482,21 @@ async function connectWhatsApp(options = {}) {
         }
 
         if (!phone || phone.length < 8) {
-          console.log(
-            renderBox('ᴘᴀɪʀɪɴɢ ᴄᴏᴅᴇ ᴅɪᴘᴇʀʟᴜᴋᴀɴ', [
-              '✦ Sesi WhatsApp belum tertaut nih!',
-              '✦ Isi PAIRING_NUMBER=628xxxxxxxxxx di dalam file .env',
-              '✦ Lalu jalankan ulang bot untuk mendapatkan 8 digit kode pairing ♡',
-            ])
-          );
+          if (config.panel?.enabled) {
+            // Panel aktif → QR dari menu WhatsApp Pairing adalah jalur utama.
+            logger.info(
+              'PAIRING',
+              'Sesi WhatsApp belum tertaut — buka Cipi Panel → WhatsApp Pairing → Tampilkan QR untuk menautkan.'
+            );
+          } else {
+            console.log(
+              renderBox('ᴘᴀɪʀɪɴɢ ᴄᴏᴅᴇ ᴅɪᴘᴇʀʟᴜᴋᴀɴ', [
+                '✦ Sesi WhatsApp belum tertaut nih!',
+                '✦ Isi PAIRING_NUMBER=628xxxxxxxxxx di dalam file .env',
+                '✦ Lalu jalankan ulang bot untuk mendapatkan 8 digit kode pairing ♡',
+              ])
+            );
+          }
           pairingRequested = false;
           return;
         }
@@ -1526,6 +1560,10 @@ async function connectWhatsApp(options = {}) {
 
     if (connection === 'close') {
       waConnectionStatus = 'offline';
+      // QR lama tidak berlaku setelah koneksi putus: kalau tetap ditampilkan,
+      // pengguna memindai QR mati dan pairing seolah "tidak bisa-bisa".
+      latestQr = null;
+      latestQrAt = 0;
       if (isShuttingDown) return;
 
       const statusCode = new Boom(lastDisconnect?.error)?.output?.statusCode;
@@ -1880,6 +1918,7 @@ module.exports = {
   isSocketOpen,
   clearStalePairingCreds,
   canReusePairingCode,
+  canReusePairingQr,
   shouldAutoRequestCode,
   registerHook,
   getCachedGroupMetadata,

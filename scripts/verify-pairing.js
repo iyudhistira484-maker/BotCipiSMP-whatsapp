@@ -28,6 +28,7 @@ const {
   normalizePairingPhone,
   isSocketOpen,
   canReusePairingCode,
+  canReusePairingQr,
   shouldAutoRequestCode,
   requestWaPairing,
   clearStalePairingCreds,
@@ -55,6 +56,30 @@ function eq(actual, expected, label) {
 
 (async () => {
   console.log('\u001b[1;35mWhatsApp Pairing — verifikasi\u001b[0m');
+
+  check('QR masih segar dipakai ulang (menu pairing tidak me-reset sesi)', () =>
+    eq(
+      canReusePairingQr({ qr: 'ref-1', qrAt: Date.now() - 5000 }),
+      true,
+      'QR 5 detik harus dipakai ulang'
+    ));
+
+  check('QR kedaluwarsa tidak dipakai ulang', () =>
+    eq(
+      canReusePairingQr({ qr: 'ref-1', qrAt: Date.now() - 60000 }),
+      false,
+      'QR 60 detik harus dibuat baru'
+    ));
+
+  check('force (reset sesi) selalu membuat QR baru', () =>
+    eq(
+      canReusePairingQr({ qr: 'ref-1', qrAt: Date.now() - 1000, force: true }),
+      false,
+      'force harus menembus pemakaian ulang'
+    ));
+
+  check('Tanpa QR tersimpan tidak boleh dianggap bisa dipakai ulang', () =>
+    eq(canReusePairingQr({ qr: null, qrAt: 0 }), false, 'QR kosong'));
 
   check('Nomor 08xx diubah ke kode negara 62', () =>
     eq(normalizePairingPhone('0812-3456-7890'), '6281234567890', 'nomor'));
