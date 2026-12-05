@@ -83,6 +83,19 @@ Opsi lain: `--dir`, `--branch`, `--phone`, `--port`, `--password`, `--no-domain`
 
 Setelah selesai: buka panel → menu **WhatsApp Pairing** → scan QR (atau minta kode 8 digit). Update berikutnya cukup `bash scripts/update-vps.sh`.
 
+**Kalau HTTPS belum aktif** (record A belum mengarah ke VPS): panel sengaja tidak dibuka ke publik. Masuk lewat SSH tunnel dari laptop, lalu perbaiki DNS:
+
+```bash
+# di laptop
+ssh -L 3000:127.0.0.1:3000 root@<IP-VPS>
+# buka http://localhost:3000
+
+# setelah record A <domain> -> <IP-VPS> aktif, di VPS:
+bash scripts/enable-domain.sh bot.cipismp.my.id
+```
+
+Script tidak akan mengklaim HTTPS aktif sebelum `https://<domain>/healthz` benar-benar membalas.
+
 ### Instalasi manual (VPS yang sudah ada)
 
 ```bash

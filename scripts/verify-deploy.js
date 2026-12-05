@@ -121,6 +121,38 @@ check('--dry-run tidak membuat file (.env / catatan deploy)', () => {
   assert(fs.existsSync(notesPath) === hadNotes, 'dry-run membuat .deploy-notes.txt');
 });
 
+check('Jalan di VPS baru yang belum punya Node.js (dry-run)', () => {
+  // Simulasi kondisi nyata: `node` belum terpasang (langkah 3 belum jalan).
+  // Dulu script memakai `node -e crypto` untuk membuat password -> gagal.
+  const nodeDir = path.dirname(process.execPath);
+  const cleanPath = (process.env.PATH || '')
+    .split(':')
+    .filter((dir) => dir && path.resolve(dir) !== path.resolve(nodeDir))
+    .join(':');
+
+  const out = execFileSync(
+    'bash',
+    [SCRIPT, '--dry-run', '--yes', '--owner', '6285194134999', '--no-domain', '--no-firewall'],
+    { cwd: ROOT, encoding: 'utf8', timeout: 120000, env: { ...process.env, PATH: cleanPath } }
+  );
+
+  assert(!/command not found/.test(out), 'dry-run masih memanggil perintah yang belum ada');
+  assert(out.includes('6/10'), 'langkah 6/10 tidak tercapai tanpa Node.js');
+  assert(/set \.env:/.test(out), 'langkah .env tidak berjalan tanpa Node.js');
+  assert(out.includes('Langkah berikutnya'), 'ringkasan tidak selesai tanpa Node.js');
+});
+
+check('Password/secret tidak lagi memakai node -e', () => {
+  assert(!/node -e 'process\.stdout\.write\(require\("crypto"\)/.test(source), 'masih memakai node -e untuk token acak');
+  assert(/^rand_url\(\)/m.test(source) && /^rand_hex\(\)/m.test(source), 'helper rand_url/rand_hex tidak ada');
+});
+
+check('Ringkasan tidak mengklaim HTTPS aktif sebelum terbukti', () => {
+  assert(source.includes('HTTPS_OK'), 'script tidak melacak status HTTPS');
+  assert(source.includes('"https://$DOMAIN/healthz"'), 'tidak ada verifikasi https://<domain>/healthz');
+  assert(source.includes('ssh -L $PORT_ARG:127.0.0.1:$PORT_ARG'), 'tidak ada petunjuk SSH tunnel saat HTTPS belum siap');
+});
+
 check('Ringkasan menampilkan langkah pairing & update', () => {
   const out = run(['--dry-run', '--yes', '--owner', '6285194134999', '--no-domain', '--no-firewall']);
   assert(out.includes('WhatsApp Pairing'), 'ringkasan tidak menunjuk menu WhatsApp Pairing');
