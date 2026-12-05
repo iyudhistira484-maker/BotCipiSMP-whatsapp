@@ -36,7 +36,7 @@ const {
 } = require('../index');
 
 async function runE2E() {
-  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (114 Command) ❖');
+  console.log('╭─❖ E2E Live Router Test — Fase 1 s/d Fase 11 (115 Command) ❖');
 
   fs.rmSync('/tmp/cipismp-e2e', { recursive: true, force: true });
   config.paths.databaseDir = '/tmp/cipismp-e2e/db';
@@ -215,13 +215,14 @@ async function runE2E() {
     addBalance(memberJid, 25000);
 
     // ===================================================================
-    // FASE 1 — PONDASI, MENU, PING, OWNER, PROFIL & BACKUP DB (5 Command)
+    // FASE 1 — PONDASI, MENU, PING, OWNER, CEKJID, PROFIL & BACKUP DB (6 Command)
     // ===================================================================
     config.useButtons = true; // Uji mode tombol interaktif gifted-btns (relayMessage)
     await dispatchCmd('.menu');
     await dispatchCmd('.menu kawaii');
     await dispatchCmd('.ping');
     await dispatchCmd('.owner');
+    await dispatchCmd('.cekjid');
     await dispatchCmd('.profil');
     await dispatchCmd('.backupdb');
 
@@ -274,7 +275,7 @@ async function runE2E() {
     );
 
     config.useButtons = false;
-    console.log('│ ✅ Fase 1 (5/5 command + gifted-btns Header Image + Klik Tombol & Sender-Lock) LULUS');
+    console.log('│ ✅ Fase 1 (6/6 command + gifted-btns Header Image + Klik Tombol & Sender-Lock) LULUS');
 
     // ===================================================================
     // FASE 2 — GRUP, EKONOMI, LEVELING & STIKER (20 Command)
@@ -627,7 +628,7 @@ async function runE2E() {
     console.log('│ ✅ Fase 11 (3/3 command Lockdown, Security Audit & Audit Chain) LULUS');
 
     // ===================================================================
-    // VERIFIKASI 100% CAKUPAN SELURUH 114 COMMAND UTAMA
+    // VERIFIKASI 100% CAKUPAN SELURUH 115 COMMAND UTAMA
     // ===================================================================
     const allRegisteredNames = [...commands.keys()];
     const missed = allRegisteredNames.filter((n) => !executedCmdSet.has(n));
