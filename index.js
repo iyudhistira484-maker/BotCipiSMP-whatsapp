@@ -80,8 +80,14 @@ let pairingStage = 'idle';
 let lastConnectionError = null;
 let latestQr = null;
 let latestQrAt = 0;
-/** QR Baileys berganti tiap ~20-30 detik; selama <45 detik masih layak dipakai ulang. */
-const QR_REUSE_TTL_MS = 45000;
+/**
+ * Baileys memutar QR tiap 20 detik (ref pertama 60 detik). QR yang lebih tua dari
+ * 25 detik sudah tidak bisa dipakai scan — WhatsApp membalas "tidak bisa menautkan
+ * perangkat, periksa koneksi internet ponsel". Panel tidak boleh menampilkannya.
+ */
+const QR_FRESH_MS = 25000;
+/** QR segar boleh dipakai ulang oleh permintaan baru (tidak boleh > QR_FRESH_MS). */
+const QR_REUSE_TTL_MS = 20000;
 let qrEvents = 0;
 /** Mode pairing yang dikehendaki: 'qr' | 'code' | null (mencegah auto-pairing menabrak QR) */
 let desiredPairingMode = null;
@@ -1801,7 +1807,16 @@ async function startBot() {
         }
       },
       requestPairing: (phone, opts = {}) => requestWaPairing(phone, opts),
-      getPairingQr: () => (latestQr ? { qr: latestQr, at: latestQrAt } : null),
+      getPairingQr: () => {
+        if (!latestQr) return null;
+        const ageMs = latestQrAt ? Date.now() - latestQrAt : null;
+        return {
+          qr: latestQr,
+          at: latestQrAt,
+          ageMs,
+          stale: ageMs === null ? true : ageMs >= QR_FRESH_MS,
+        };
+      },
       startQrPairing: (opts = {}) => startQrPairingSession(opts),
       getPairingInfo: () => {
         let sessionFiles = 0;
@@ -1831,7 +1846,7 @@ async function startBot() {
           stage: pairingStage,
           webVersion: waWebVersion,
           versionSource: waVersionSource,
-          qrAvailable: Boolean(latestQr),
+          qrAvailable: Boolean(latestQr) && Date.now() - latestQrAt < QR_FRESH_MS,
           qrAgeMs: latestQrAt ? Date.now() - latestQrAt : null,
           qrEvents,
           pairingMode: desiredPairingMode,
@@ -1920,6 +1935,7 @@ module.exports = {
   canReusePairingCode,
   canReusePairingQr,
   shouldAutoRequestCode,
+  QR_FRESH_MS,
   registerHook,
   getCachedGroupMetadata,
   getGroupAdminFlags,
